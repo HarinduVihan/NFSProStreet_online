@@ -81,7 +81,7 @@ A few rounds of run and lift cover what a script reaches; the Race Day script lo
 | `PROSTREET_TEXT=9000:PLAYER` | frame-timed typing |
 | `PROSTREET_CALLCHK=log\|off` | callee returned elsewhere: follow it (default), only report, or ignore |
 | `PROSTREET_FOREIGN=stop` | stop at calls into heap code (AEMS audio modules) instead of skipping them |
-| `PROSTREET_AUDIO_VOICES=1` | run EA's voice module chains (they still fault in a race, see Known limits) |
+| `PROSTREET_AUDIO_VOICES=0` | silence every voice (the stand-in for EA's voice module chains used before they ran) |
 | `PROSTREET_GAMEFIXES=0` | turn off the fixes for bugs in the original game (`gamefixes.c`) |
 | `PROSTREET_ATTR_GUARD=1` | main's attribute-tree stand-ins (off: the lifted code loads it) |
 | `PROSTREET_HDFONT=0` | no HD-font-pack glyph correction |
@@ -94,6 +94,6 @@ A few rounds of run and lift cover what a script reaches; the Race Day script lo
 
 ## Known limits
 
-- **Audio is mixed but not played, and the voice chains stay off.** The AEMS banks run as lifted code (see above) and the mixer writes sound into its DirectSound buffers (`PROSTREET_WAVDUMP=1`), but nothing plays it. EA's voice chains (`sub_008b2cb0`) are still replaced by a stand-in: with `PROSTREET_AUDIO_VOICES=1` a race faults a few frames in, because the process routine `sub_008c86d0` writes up to 256 frames of floats into an instance sized 0x68 bytes in the chain table (whose size words carry the allocator's `0xaa` fill in their upper half) and runs over the next chain. Not solved yet.
+- **Audio is mixed but not played.** The AEMS banks run as lifted code (see above), EA's voice chains run, and the mixer writes sound into its DirectSound buffers through the menus and a Race Day race (`PROSTREET_WAVDUMP=1`), but nothing plays it: audio output belongs to the platform layer (`docs/parallel-work.md`).
 - **No display window.** Frames are checked offline.
 - **The process dump carries the dumped session's state.** Each crash so far has been a stale static, a SecuROM call shape the lifter did not know, or a Windows stand-in. `boot.c` documents every range it resets and why.

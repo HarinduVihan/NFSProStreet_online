@@ -98,17 +98,15 @@ int gamefix_hook(CPU *c, uint32_t ip) {
  * address and set eax). */
 int gamefix_hook_ret(CPU *c, uint32_t ip) {
     switch (ip) {
-    /* EA's audio engine runs each voice's AEMS module chain here
-     * (sub_008b2cb0, thiscall, 3 stack arguments; returns 1 to go on with the
-     * voice's second stage, sub_008b5cf0).  The modules are x86 the game
-     * loads into its heap and this runtime does not run yet
-     * (foreign_code_call), so the chain tables hold garbage once a race
-     * starts its engine sounds.  Until the modules are lifted the voice
-     * produces nothing: return 0 at once.  PROSTREET_AUDIO_VOICES=1 runs the
-     * real code. */
+    /* EA's audio engine runs each voice's module chain here (sub_008b2cb0,
+     * thiscall, 3 stack arguments; returns 1 to go on with the voice's second
+     * stage, sub_008b5cf0).  The real code runs by default;
+     * PROSTREET_AUDIO_VOICES=0 makes every voice produce nothing (return 0 at
+     * once), the stand-in used before the AEMS banks were lifted and the CRT
+     * rand() matched MSVC's. */
     case HOOK_RETURN_SITE(0x008b2cb0): {
         static int run = -1;
-        if (run < 0) { const char *e = getenv("PROSTREET_AUDIO_VOICES"); run = e && *e == '1'; }
+        if (run < 0) { const char *e = getenv("PROSTREET_AUDIO_VOICES"); run = !(e && *e == '0'); }
         if (run) {
             /* sub_008b2cb0(ecx voice, table, list entry, chain): log each new
              * chain's module table once (PROSTREET_AUDIO_TRACE=1) */
