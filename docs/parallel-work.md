@@ -36,17 +36,16 @@ Today the native-only calls are spread over the shared files:
 | Sound output | none yet: DirectSound buffers in `com.c` are never played |
 | Input | `com.c` (DirectInput `GetDeviceState`) reads keys from `autotest.c` / `PROSTREET_KEYS` |
 
-The first PR of the port moves these behind one header, `lifter/runtime/platform.h`, with **no change in native behaviour**:
+`lifter/runtime/platform.h` is that seam, with no change in native behaviour. It holds only what wasi-libc cannot provide or what has no output yet:
 
-- memory: reserve the 4 GB guest space, commit a range, tell whether an address is committed (wasm has no page faults: commit has to be explicit and the fault handler becomes a bounds check);
-- files: open, read, write, seek, close, find-first/next, with the game directory and `savedata/` mapped by the host (OPFS or HTTP in the browser);
-- time: a monotonic clock and a sleep;
-- threads and locks: create a thread, mutex, event (wasm: pthreads on SharedArrayBuffer, which needs COOP/COEP headers from the server);
-- frame: present the back buffer (native: nothing or the software rasteriser; web: WebGPU);
-- input: poll keyboard and mouse state into the DirectInput buffers;
-- audio: queue PCM for a sound buffer (native: nothing yet; web: Web Audio).
+- memory: reserve the 4 GB guest space, commit a range, make a range read-only (the write watch); install the fault handler and each thread's signal stack. wasm has no page faults: there the space is plain linear memory, commit only records the range, and the native lazy commit (any guest page in `0x10000-0x70000000` is committed on first touch) has to become explicit or a dense layout;
+- frame: `plat_present` once per `Present` (native: nothing; `swrast.c` renders frames offline);
+- input: `plat_input_poll` fills the DirectInput keyboard or mouse state before the scripted keys are added (native: nothing);
+- sound: `plat_audio_create`, `plat_audio_play` and `plat_audio_unlock` for each DirectSound buffer (native: `PROSTREET_WAVDUMP=1` writes the unlocked ranges to `out/audio/`).
 
-`platform_posix.c` keeps today's code; `platform_web.c` implements the same calls for the browser. After that PR, the wasm side mostly edits `platform_web.c` and `web/`, the native side mostly edits game logic, and the shared files change rarely.
+Files, clocks, sleep, threads and locks stay on POSIX calls: wasi-libc (`wasm32-wasip1-threads`, as `web/build.sh` uses) has stdio, dirent, `clock_gettime`, `clock_nanosleep` and pthreads, and the page's host already implements the WASI calls under them (`web/src/host`: `path_open`, `fd_read`, `fd_readdir`, `clock_time_get`, `thread-spawn`). Threads need SharedArrayBuffer, so the server must send COOP/COEP headers.
+
+`platform_posix.c` holds the native code (the mmap reservation and the SIGSEGV handler moved there from `mem.c`); `platform_web.c` implements the same calls for the browser. After that, the wasm side mostly edits `platform_web.c` and `web/`, the native side mostly edits game logic, and the shared files change rarely.
 
 ## Branches and pull requests
 
