@@ -1452,7 +1452,9 @@ static void canary_check(CPU *c, uint32_t addr) {
 /* Objects built with -DPROSTREET_MEMCHK route every guest access here (see
  * cpu.h).  With PROSTREET_MEMCHK_WATCH=ADDR, a change of the word at ADDR
  * right after this thread's previous access touched it names that access's
- * lifted function as the writer (the first 20 changes are reported). */
+ * lifted function as the writer; a change made by code built without the
+ * check is reported at the next checked access, with the code addresses on
+ * that thread's guest stack (the first 20 changes are reported). */
 uint8_t *guest_memchk(uint32_t a, unsigned n, const char *fn) {
     static int on = -1; static uint32_t wa, lastv; static unsigned nrep;
     static __thread const char *pfn; static __thread uint32_t pa, pn;
@@ -1468,6 +1470,16 @@ uint8_t *guest_memchk(uint32_t a, unsigned n, const char *fn) {
                 if (cc && mem_is_committed(cc->ebp + 0x10))
                     fprintf(stderr, " ebp=%08x args %08x %08x esp=%08x", cc->ebp, *(uint32_t *)(g_mem + cc->ebp + 8),
                             *(uint32_t *)(g_mem + cc->ebp + 12), cc->esp);
+                fprintf(stderr, "\n");
+            } else if (nrep < 20) {
+                nrep++;
+                fprintf(stderr, "[memchk] [%08x] %08x -> %08x by unchecked code (next checked access: %s %08x), stack:", wa, lastv, v, fn, a);
+                extern __thread CPU *g_cur_cpu;
+                CPU *cc = g_cur_cpu;
+                for (unsigned k = 0, m = 0; cc && k < 0x400 && m < 16 && mem_is_committed(cc->esp + k); k += 4) {
+                    uint32_t w = *(uint32_t *)(g_mem + cc->esp + k);
+                    if (w >= 0x00401000u && w < 0x00a00000u) { fprintf(stderr, " %08x", w); m++; }
+                }
                 fprintf(stderr, "\n");
             }
             lastv = v;
