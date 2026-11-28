@@ -52,6 +52,8 @@ enum {
     IMP_POST_MESSAGE_A,
     IMP_GET_FOREGROUND_WINDOW,
     IMP_GET_DESKTOP_WINDOW,
+    IMP_RAND,
+    IMP_SRAND,
     IMP_TEST_COUNT
 };
 
@@ -67,6 +69,8 @@ const ImpEnt g_imp[] = {
     [IMP_POST_MESSAGE_A]        = {TEST_IAT_BASE + 8 * 4, "USER32.dll", "PostMessageA", 4},
     [IMP_GET_FOREGROUND_WINDOW] = {TEST_IAT_BASE + 9 * 4, "USER32.dll", "GetForegroundWindow", 0},
     [IMP_GET_DESKTOP_WINDOW]    = {TEST_IAT_BASE + 10 * 4, "USER32.dll", "GetDesktopWindow", 0},
+    [IMP_RAND]                  = {TEST_IAT_BASE + 11 * 4, "MSVCR80.dll", "rand", 0},
+    [IMP_SRAND]                 = {TEST_IAT_BASE + 12 * 4, "MSVCR80.dll", "srand", 0},
 };
 const uint32_t g_imp_count = IMP_TEST_COUNT;
 
@@ -492,6 +496,20 @@ int main(void) {
             ASSERT_TRUE(bank_hash(0x4a000000u, 0x60) != h0, "aems: the hash covers the code");
             ASSERT_TRUE(aems_lookup(AEMS_BASE + 0x40u) == NULL && aems_lookup(0x00401000u) == NULL,
                         "aems: no lifted function without a generated table");
+        }
+
+        {   /* MSVCR80's rand: seed 1 by default, 15-bit results (the game
+             * scales rand() / 32767.0) */
+            uint32_t r1 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            uint32_t r2 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            uint32_t r3 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            ASSERT_TRUE(r1 == 41u && r2 == 18467u && r3 == 6334u, "rand: MSVC sequence for the default seed");
+            uint32_t one = 1, mx = 0;
+            imp_call(c, IMP_SRAND, 0x4a001000u, &one, 1);
+            uint32_t r4 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            ASSERT_EQ(r4, 41u, "srand(1) restarts the sequence");
+            for (int i = 0; i < 100000; i++) { uint32_t v = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0); if (v > mx) mx = v; }
+            ASSERT_TRUE(mx <= 0x7fffu && mx > 0x7f00u, "rand: results stay within RAND_MAX 0x7fff");
         }
 
         setenv("PROSTREET_SCRIPT", "key=200+999:5,key=200+205:4,\n bogus,frames=3,\ntap=28:FeMainMenu.fng,", 1);

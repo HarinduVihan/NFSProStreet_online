@@ -863,6 +863,7 @@ static uint32_t thread_create(uint32_t start, uint32_t arg, int beginthr, uint32
 #define SEH_DCTX_OFF   0x330u
 #define SEH_SCRATCH_SZ 0x340u
 
+static __thread uint32_t msvc_holdrand = 1; /* rand()/srand() state, per thread as in the CRT */
 static __thread uint32_t g_seh_scratch;   /* per-thread, in guest memory */
 
 static uint32_t seh_scratch(void) {
@@ -1535,9 +1536,14 @@ int win32_call(CPU *c, uint32_t idx) {
     } else if (str_eq(n, "isdigit")) {
         r = (uint32_t)(isdigit((int)A(0)) != 0);
     } else if (str_eq(n, "rand")) {
-        r = (uint32_t)rand();
+        /* MSVCR80's rand: a per-thread LCG seeded with 1, RAND_MAX 0x7fff.
+         * The host's rand() returns up to 2^31-1, and the game scales
+         * rand() / 32767.0 (its engine sounds' random pitch, sub_00508510),
+         * which then comes out thousands of times too large. */
+        msvc_holdrand = msvc_holdrand * 214013u + 2531011u;
+        r = (msvc_holdrand >> 16) & 0x7fffu;
     } else if (str_eq(n, "srand")) {
-        srand(A(0)); r = 0;
+        msvc_holdrand = A(0); r = 0;
 
     /* ---- printf family ---------------------------------------------- */
     } else if (str_eq(n, "printf")) {
