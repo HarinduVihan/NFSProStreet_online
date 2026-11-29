@@ -106,6 +106,10 @@ void sub_004591a0(CPU *c) { (void)c; }
 #include "swrast.c"
 #include "autotest.c"
 
+/* the GPU command stream is off here (gpu_rec.c is not part of this test) */
+int gpu_rec_enabled(void) { return 0; }
+void gpu_rec_call(struct CPU *c, unsigned iface, unsigned m, const char *nm, uint32_t r) { (void)c; (void)iface; (void)m; (void)nm; (void)r; }
+
 /* Mock wndproc to verify DispatchMessageA callback */
 static uint32_t s_mock_wndproc_called = 0;
 static uint32_t s_last_wm_msg = 0;

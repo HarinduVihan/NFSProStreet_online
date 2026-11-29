@@ -55,6 +55,11 @@ void plat_frame(const uint8_t *bgra, uint32_t w, uint32_t h, uint32_t pitch, lon
  * scripted keys (PROSTREET_KEYS, PROSTREET_SCRIPT) are added after this. */
 void plat_input_poll(uint8_t *state, uint32_t size);
 
+/* The GPU command stream's ring (gpu_rec.h GrCtl, `size` bytes): the wasm
+ * build hands it to the page (host kind GR_KIND), which replays it with
+ * WebGPU.  Natively nothing (the stream goes to a file there). */
+void plat_gpu_ring(void *ctl, uint32_t size);
+
 /* ---- sound ----
  * DirectSound buffers are guest memory; the game's mixer locks a range,
  * writes it and unlocks it.  `buf` names the buffer object (a guest

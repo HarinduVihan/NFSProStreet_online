@@ -240,6 +240,8 @@ void plat_present(unsigned long frame) { (void)frame; }
 
 void plat_input_poll(uint8_t *state, uint32_t size) { (void)state; (void)size; }
 
+void plat_gpu_ring(void *ctl, uint32_t size) { (void)ctl; (void)size; }
+
 void plat_frame(const uint8_t *bgra, uint32_t w, uint32_t h, uint32_t pitch, long frame) {
     (void)bgra; (void)w; (void)h; (void)pitch; (void)frame;
 }

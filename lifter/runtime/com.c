@@ -5,6 +5,8 @@
 #include "platform.h"
 #include "cpu.h"
 #include "d3d9_tables.h"
+#include "com_if.h"
+#include "gpu_rec.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -42,11 +44,7 @@ static const Iface g_if[] = {
     {"ID3DXEffect",              M_EFFECT,     NEL(M_EFFECT)},
 };
 
-enum {
-    IF_D3D9 = 1, IF_DEV, IF_TEX, IF_CUBETEX, IF_VB, IF_IB, IF_SURF, IF_SIMPLE,
-    IF_VSHADER, IF_VDECL, IF_STATEBLOCK, IF_SWAPCHAIN, IF_QUERY,
-    IF_DI8, IF_DIDEV, IF_DS, IF_DSBUF, IF_DIEFF, IF_EFFECT
-};
+_Static_assert(NEL(g_if) == IF_COUNT, "com_if.h lists every interface of g_if");
 
 static uint32_t g_vtab[NEL(g_if)];
 static uint32_t g_com_ptr = COM_BASE;
@@ -182,6 +180,7 @@ uint32_t com_directinput8create(uint32_t ppvOut) {
 #define R_REF    0x1Cu
 #define R_PARENT 0x20u   /* surface: the texture it is a level of, or 0 */
 #define R_INDEX  0x24u   /* surface: face*levels + level in the parent */
+#define R_USAGE  0x28u   /* texture, surface: D3DUSAGE_* it was created with (1 render target, 2 depth), 4 the back buffer */
 
 static uint32_t res_alloc(uint32_t n) {
     uint32_t p = gh_alloc(n ? n : 16u, 1, 16);
@@ -360,12 +359,65 @@ uint32_t com_buf_data(uint32_t buf, uint32_t *len, uint32_t *fmt) {
 /* The device's own surfaces and current targets. */
 static uint32_t g_bb_w = 1280, g_bb_h = 720, g_backbuf, g_depth, g_cur_rt, g_cur_ds;
 static uint32_t dev_backbuffer(void) {
-    if (!g_backbuf) { g_backbuf = surf_new(g_bb_w, g_bb_h, 22, 0, 0); g_depth = surf_new(g_bb_w, g_bb_h, 75, 0, 0); }
+    if (!g_backbuf) {
+        g_backbuf = surf_new(g_bb_w, g_bb_h, 22, 0, 0); g_depth = surf_new(g_bb_w, g_bb_h, 75, 0, 0);
+        if (g_backbuf) MR32(g_backbuf + R_USAGE) = 4;
+        if (g_depth) MR32(g_depth + R_USAGE) = 2;
+    }
     return g_backbuf;
 }
 
 /* the device's back buffer surface (swrast.c's live frames show it) */
 uint32_t com_backbuffer(void) { return g_backbuf; }
+
+/* ---- accessors for the GPU command stream (gpu_rec.c) ----
+ * They read what the objects hold and never allocate: recording must not
+ * change what the game sees (a level with no storage yet has nothing to send). */
+unsigned com_iface_of(uint32_t obj) {
+    if (!obj || !mem_is_committed(obj) || !mem_is_committed(obj + 3)) return 0;
+    uint32_t vt = MR32(obj);
+    for (unsigned i = 1; i < NEL(g_if); i++) if (vt && g_vtab[i] == vt) return i;
+    return 0;
+}
+/* d: w, h, levels, d3dfmt, faces, usage */
+int com_tex_desc(uint32_t tex, uint32_t d[6]) {
+    unsigned k = com_iface_of(tex);
+    if ((k != IF_TEX && k != IF_CUBETEX) || !mem_is_committed(tex + R_USAGE + 3)) return 0;
+    d[0] = MR32(tex + R_W); d[1] = MR32(tex + R_H); d[2] = MR32(tex + R_LEVELS);
+    d[3] = MR32(tex + R_FMT); d[4] = MR32(tex + R_FACES); d[5] = MR32(tex + R_USAGE);
+    return 1;
+}
+/* level `index` (face * levels + level) of a texture: its storage, or 0 if it has none yet;
+ * w, h in pixels, pitch, rows (block rows for DXTn) */
+uint32_t com_tex_index_data(uint32_t tex, uint32_t index, uint32_t *w, uint32_t *h, uint32_t *pitch, uint32_t *rows) {
+    uint32_t levels = MR32(tex + R_LEVELS), faces = MR32(tex + R_FACES), tab = MR32(tex + R_DATA), size;
+    *w = *h = *pitch = *rows = 0;
+    if (!tab || !levels || index >= levels * faces || !mem_is_committed(tab + 4u * index + 3)) return 0;
+    uint32_t level = index % levels, fmt = MR32(tex + R_FMT);
+    *w = mip(MR32(tex + R_W), level); *h = mip(MR32(tex + R_H), level);
+    level_layout(fmt, *w, *h, pitch, &size);
+    *rows = fmt_bytes(fmt) ? *h : (*h + 3u) / 4u;
+    return MR32(tab + 4u * index);
+}
+/* d: parent, index, w, h, d3dfmt, usage */
+int com_surf_desc(uint32_t s, uint32_t d[6]) {
+    if (com_iface_of(s) != IF_SURF || !mem_is_committed(s + R_USAGE + 3)) return 0;
+    d[0] = MR32(s + R_PARENT); d[1] = MR32(s + R_INDEX); d[2] = MR32(s + R_W); d[3] = MR32(s + R_H);
+    d[4] = MR32(s + R_FMT); d[5] = MR32(s + R_USAGE);
+    if (!d[2] || !d[3]) { d[2] = g_bb_w; d[3] = g_bb_h; d[4] = 22; }   /* as GetDesc has it */
+    return 1;
+}
+/* a surface's own storage (one with no parent texture), or 0 if it has none */
+uint32_t com_surf_mem(uint32_t s, uint32_t *pitch, uint32_t *rows) {
+    uint32_t d[6], size;
+    *pitch = *rows = 0;
+    if (!com_surf_desc(s, d) || d[0] || !MR32(s + R_DATA)) return 0;
+    level_layout(d[4], d[2], d[3], pitch, &size);
+    *rows = fmt_bytes(d[4]) ? d[3] : (d[3] + 3u) / 4u;
+    return MR32(s + R_DATA);
+}
+/* the device's back buffer and depth surface (created here if the game has not asked for them yet) */
+void com_dev_surfaces(uint32_t *bb, uint32_t *ds) { *bb = dev_backbuffer(); *ds = g_depth; }
 
 /* The last reference to a resource went: drop its data. */
 static void res_free_data(uint32_t iface, uint32_t obj) {
@@ -543,12 +595,12 @@ int com_call(CPU *c, uint32_t magic) {
         } else if (!strcmp(nm, "CreateTexture")) {
             /* (this, Width, Height, Levels, Usage, Format, Pool, ppTexture, pSharedHandle) */
             uint32_t pp = COM_A(7);
-            if (pp && mem_is_committed(pp)) MR32(pp) = tex_new(IF_TEX, COM_A(1), COM_A(2), COM_A(3), COM_A(5), 1);
+            if (pp && mem_is_committed(pp) && (MR32(pp) = tex_new(IF_TEX, COM_A(1), COM_A(2), COM_A(3), COM_A(5), 1))) MR32(MR32(pp) + R_USAGE) = COM_A(4);
             r = 0;
         } else if (!strcmp(nm, "CreateCubeTexture")) {
             /* (this, EdgeLength, Levels, Usage, Format, Pool, ppCubeTexture, pSharedHandle) */
             uint32_t pp = COM_A(6);
-            if (pp && mem_is_committed(pp)) MR32(pp) = tex_new(IF_CUBETEX, COM_A(1), COM_A(1), COM_A(2), COM_A(4), 6);
+            if (pp && mem_is_committed(pp) && (MR32(pp) = tex_new(IF_CUBETEX, COM_A(1), COM_A(1), COM_A(2), COM_A(4), 6))) MR32(MR32(pp) + R_USAGE) = COM_A(3);
             r = 0;
         } else if (!strcmp(nm, "CreateVertexBuffer") || !strcmp(nm, "CreateIndexBuffer")) {
             /* (this, Length, Usage, FVF|Format, Pool, ppBuffer, pSharedHandle) */
@@ -563,7 +615,7 @@ int com_call(CPU *c, uint32_t magic) {
         } else if (!strcmp(nm, "CreateRenderTarget") || !strcmp(nm, "CreateDepthStencilSurface")) {
             /* (this, Width, Height, Format, MultiSample, Quality, Lockable|Discard, ppSurface, pSharedHandle) */
             uint32_t pp = COM_A(7);
-            if (pp && mem_is_committed(pp)) MR32(pp) = surf_new(COM_A(1), COM_A(2), COM_A(3), 0, 0);
+            if (pp && mem_is_committed(pp) && (MR32(pp) = surf_new(COM_A(1), COM_A(2), COM_A(3), 0, 0))) MR32(MR32(pp) + R_USAGE) = nm[6] == 'R' ? 1u : 2u;
             r = 0;
         } else if (!strcmp(nm, "CreateStateBlock")) {
             uint32_t pp = COM_A(2);
@@ -1066,6 +1118,7 @@ int com_call(CPU *c, uint32_t magic) {
         r = 0;
     }
 out:;
+    if (gpu_rec_enabled()) gpu_rec_call(c, iface, m, nm, r);
 
     /* PROSTREET_COMTRACE=1 logs every COM method call with its result;
      * PROSTREET_COMTRACE=<substring> only the interfaces whose name contains it. */

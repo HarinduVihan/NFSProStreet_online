@@ -164,8 +164,8 @@ void callchk_slow(struct CPU *c, uint32_t expect);
 #endif
 /* The continuation of SecuROM's obfuscated call (lift.py PUSHRET): run A's
  * function in tail position.  clang's musttail makes it a real tail call
- * (return_call in wasm) to A's lifted function (dispatch_fast, as
- * DISPATCH_CALL finds it), so a loop of such calls (0x52bbd0, 9500 passes)
+ * (return_call in wasm) to A's lifted function (dispatch_resolve: the text
+ * table, or SecuROM's section, where 0x1a1594e's queue loop is), so a loop of such calls (0x52bbd0, 9500 passes)
  * does not nest host frames past a browser's ~1 MB wasm stack.  The native
  * build keeps the dispatch it always had, on its large stacks. */
 #if defined(__clang__) && defined(__has_attribute)
@@ -174,7 +174,8 @@ void callchk_slow(struct CPU *c, uint32_t expect);
 #endif
 #endif
 #if defined(PUSHRET_MUSTTAIL) && defined(__wasm__)
-#define PUSHRET_CONT(c_, a_) do { guest_fn_t _pf = dispatch_fast((a_)); \
+guest_fn_t dispatch_resolve(uint32_t a);      /* dispatch.c: the text table, or SecuROM's section */
+#define PUSHRET_CONT(c_, a_) do { guest_fn_t _pf = dispatch_resolve((a_)); \
     if (_pf) { __attribute__((musttail)) return _pf(c_); } dispatch_indirect((c_), (a_)); } while (0)
 #else
 #define PUSHRET_CONT(c_, a_) dispatch_indirect((c_), (a_))
