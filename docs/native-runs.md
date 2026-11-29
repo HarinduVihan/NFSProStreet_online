@@ -30,6 +30,7 @@ scripts/run_boot.sh /path/to/nfs.exe.unpacked 300
 | `key=200[:H]`, `key=200+205:H` | hold one to three DirectInput scan codes for H frames (default 6) |
 | `text=PLAYER` | type it (WM_CHAR) |
 | `frames=N` | wait N frames |
+| `ai[=N]` | hand player N's car (default 0) to the game's AI driver (its `ForceAIControl`, `sub_006ea6f0`), so a race drives itself |
 | `dump` | render the next frame in software (needs `PROSTREET_FRAMEDUMP=999999`) |
 
 `PROSTREET_SCRIPT_LOG=1` logs every change of the package with control and of the dialog.
@@ -46,6 +47,8 @@ frames=300,key=28,frames=300,key=28,frames=300,key=28,flow=6:9000,
 wait=FEHubOnline.fng,tap=28:!FEHubOnline.fng,wait=FeEventMatchup.fng:4000,
 frames=120,tap=28:!FeEventMatchup.fng,frames=700,key=200:90,dump
 ```
+
+To drive the race to its end, replace the last line's `frames=700,key=200:90,dump` with `frames=700,ai,frames=600,dump,frames=1800,dump,frames=3600,dump`. The AI drives the player's car around the circuit; in a checked run the race ended near frame 18900, and the next event's `FeEventMatchup.fng` took control at frame 19016 (`PROSTREET_SCRIPT_LOG=1` shows it).
 
 Without a profile (no `./savedata`), the game opens the first-run flow: "Create a new Alias?", the autosave notices, the Alias name, driver aids and the sponsor notice. This script answers YES, names the Alias `PLAYER` and ends at the main menu (frame 12462 in a checked run). The steps are frame-timed because the dialogs keep the same package (`FeDialog.fng`) in control:
 
