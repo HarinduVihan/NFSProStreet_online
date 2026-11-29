@@ -75,6 +75,18 @@ void rtlog_dump(int n);
 void rt_cpu_register(CPU *c);
 void rt_cpu_unregister(CPU *c);
 void rt_threads_report(void);   /* each guest thread's esp and return addresses */
+/* Host stacks for guest threads.  Natively the lifted code's deep guest call
+ * chains run on them (the main thread got 1 GB, the others 64 MB).  In wasm
+ * those chains use the engine's own stack, and these are only the C shadow
+ * stack in linear memory, carved out of the space above the guest: 1.5 GB of
+ * them left the browser's memory no room for the next thread. */
+#ifdef __wasm__
+#define HOST_MAIN_STACK   (16ull << 20)
+#define HOST_THREAD_STACK (4ull << 20)
+#else
+#define HOST_MAIN_STACK   (1ull << 30)
+#define HOST_THREAD_STACK (64ull << 20)
+#endif
 enum { RT_IMPORT = 1, RT_INDIRECT = 2, RT_TRAP = 3, RT_FAULT = 4 };
 
 /* Guest heap arena used by the HLE allocator (win32.c). */

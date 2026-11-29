@@ -17,12 +17,12 @@ WT="${WASMTIME:-$(ls -d deps/wasmtime-v46*/wasmtime 2>/dev/null | tail -1)}"
 [ -x "$WT" ] || { echo "wasmtime not found in deps/ (set WASMTIME=...)"; exit 1; }
 ENV=()
 while IFS='=' read -r k _; do ENV+=(--env "$k"); done < <(env | grep '^PROSTREET_')
-mkdir -p "$(dirname "$LOG")"
+mkdir -p "$(dirname "$LOG")" savedata   # the saves: SHGetFolderPathA gives <cwd>/savedata, /savedata under WASI
 echo "== running out/wasm/prostreet.wasm $PE under $WT (timeout ${LIMIT}s) =="
 # The game recurses deeply (natively its thread gets a 1 GB stack), so the
 # wasm call stack gets 256 MB.
 timeout "$LIMIT" "$WT" run -W threads=y,shared-memory=y,exceptions=y,tail-call=y,max-wasm-stack=268435456 \
-    -S threads=y "${ENV[@]}" --dir . out/wasm/prostreet.wasm "$PE" >"$LOG" 2>&1
+    -S threads=y "${ENV[@]}" --dir . --dir savedata::/savedata out/wasm/prostreet.wasm "$PE" >"$LOG" 2>&1
 rc=$?
 echo "== exit $rc, log: $LOG ($(wc -l <"$LOG") lines) =="
 tail -30 "$LOG"

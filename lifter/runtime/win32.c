@@ -841,9 +841,10 @@ static uint32_t thread_create(uint32_t start, uint32_t arg, int beginthr, uint32
 
     pthread_attr_t at;
     pthread_attr_init(&at);
-    pthread_attr_setstacksize(&at, 64ull * 1024ull * 1024ull);
-    pthread_create(&e->th, &at, guest_thread, e);
-    pthread_detach(e->th);
+    pthread_attr_setstacksize(&at, HOST_THREAD_STACK);
+    int prc = pthread_create(&e->th, &at, guest_thread, e);
+    if (prc) fprintf(stderr, "  [thread] idx=%u: pthread_create failed: %s\n", (unsigned)idx, strerror(prc));
+    else pthread_detach(e->th);
     pthread_attr_destroy(&at);
     return h;
 }

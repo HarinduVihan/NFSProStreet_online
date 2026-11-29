@@ -1266,7 +1266,7 @@ int main(int argc, char **argv) {
 
     pthread_attr_t at;
     pthread_attr_init(&at);
-    pthread_attr_setstacksize(&at, 1ull << 30);   /* 1 GB host stack for guest recursion */
+    pthread_attr_setstacksize(&at, HOST_MAIN_STACK);   /* rt.h */
     pthread_t th;
     int rc = pthread_create(&th, &at, guest_main, 0);
     pthread_attr_destroy(&at);

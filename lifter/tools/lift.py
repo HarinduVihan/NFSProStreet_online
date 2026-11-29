@@ -313,6 +313,7 @@ MAXFUNC_INSNS = int(_os_pc.environ.get('MAXFUNC_INSNS', '') or 0)
 # an instruction touching c->st/c->top, end of block) only the modified slots
 # still on the stack are written back and c->top is updated once.
 import re as _re
+_PUSHRET_CONT = _re.compile(r'if \(c->eip == 0x([0-9a-f]+)u\) dispatch_indirect\(c, 0x\1u\);')
 _ST_RE = _re.compile(r'ST\((\d+)\)')
 _STA_RE = _re.compile(r'ST\((\d+)\)\s*=(?!=)')
 _BOUNDARY_RE = _re.compile(r'\b\w+\(c[,)]|\breturn\b|c->st|c->top|\bST\(|FPUSH|FPOP|fsw_get')
@@ -2170,6 +2171,16 @@ class Lifter:
                 self.cur_fmask = self.fafter.get(i.address, F_ALL)
                 try:
                     lines = self.insn(i, targets)
+                    # SecuROM's obfuscated calls (PUSHRET) continue at A after the target
+                    # returns.  Where A is a block of this function (the call sits in a
+                    # loop: 0x52bbd0 runs one 9500 times), jump there instead of calling
+                    # A's own function: each call nested two host frames per iteration,
+                    # about 19,000 deep, which overflows a browser's ~1 MB wasm stack.
+                    # Same effect: this function's ret returns to the caller, as A's did.
+                    for k_, l_ in enumerate(lines):
+                        m_ = _PUSHRET_CONT.fullmatch(l_)
+                        if m_ and int(m_.group(1), 16) in lbl:
+                            lines[k_] = f"if (c->eip == 0x{m_.group(1)}u) goto L_{int(m_.group(1), 16):08x};"
                     # LOCK-prefixed read-modify-write (and xchg with memory, which is
                     # locked implicitly): the guest's interlocked refcounts and
                     # spinlocks run on several host threads, so the sequence must not
