@@ -94,6 +94,7 @@ void sub_004591a0(CPU *c) { (void)c; }
 
 /* Include actual runtime sources */
 #include "mem.c"
+#include "platform_posix.c"
 #include "com.c"
 #include "d3dx9_hle.c"
 #include "win32.c"

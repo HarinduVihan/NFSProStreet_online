@@ -2,6 +2,7 @@
  * Provides guest COM objects and dispatches their vtable calls.
  */
 #include "rt.h"
+#include "platform.h"
 #include "cpu.h"
 #include "d3d9_tables.h"
 #include <stdio.h>
@@ -630,6 +631,7 @@ int com_call(CPU *c, uint32_t magic) {
             { extern void sw_frame(long); sw_frame((long)g_frame_no); }
             { extern void win32_text_tick(unsigned long); win32_text_tick((unsigned long)g_frame_no); }
             { extern void autotest_tick(long); autotest_tick((long)g_frame_no); }
+            plat_present((unsigned long)g_frame_no);
             if (++s_present_frames <= 10 || (s_present_frames % 300) == 0) {
                 extern uint32_t gh_brk(void);
                 static struct timespec t0; struct timespec tn;
@@ -804,6 +806,7 @@ int com_call(CPU *c, uint32_t magic) {
             } else {
                 mem_commit(p, sz);
                 memset(g_mem + p, 0, sz);
+                plat_input_poll(g_mem + p, sz);
                 /* Scripted key presses for unattended runs:
                  *   PROSTREET_KEYS="600:28,900:28+30"
                  * holds DirectInput scan code 28 (Enter) for 10 frames from frame
@@ -880,6 +883,7 @@ int com_call(CPU *c, uint32_t magic) {
                 MR32(obj + 28) = MR16(fmt + 2) | ((uint32_t)MR16(fmt + 14) << 16);
                 MR32(obj + 32) = MR32(fmt + 4);
             }
+            plat_audio_create(obj, MR32(obj + 32), MR32(obj + 28) & 0xffff, MR32(obj + 28) >> 16, len);
             if (pp && mem_is_committed(pp)) MR32(pp) = obj;
             r = 0;
         } else if (!strcmp(nm, "GetCaps")) {
@@ -906,7 +910,9 @@ int com_call(CPU *c, uint32_t magic) {
             uint32_t src = COM_A(1), pp = COM_A(2);
             uint32_t obj = com_new(IF_DSBUF, 64);
             if (!obj) { r = E_OUTOFMEM; goto out; }
-            if (src && mem_is_committed(src)) { MR32(obj + 4) = MR32(src + 4); MR32(obj + 8) = MR32(src + 8); MR32(obj + 12) = MR32(src + 12); }
+            if (src && mem_is_committed(src)) { MR32(obj + 4) = MR32(src + 4); MR32(obj + 8) = MR32(src + 8); MR32(obj + 12) = MR32(src + 12);
+                                                  MR32(obj + 28) = MR32(src + 28); MR32(obj + 32) = MR32(src + 32); }
+            plat_audio_create(obj, MR32(obj + 32), MR32(obj + 28) & 0xffff, MR32(obj + 28) >> 16, MR32(obj + 8));
             if (pp && mem_is_committed(pp)) MR32(pp) = obj;
             r = 0;
         } else {
@@ -945,8 +951,9 @@ int com_call(CPU *c, uint32_t magic) {
                 pos = (uint32_t)((pos + (uint64_t)(now - MR32(self + 24)) * rate / 1000u) % len);
             pos &= ~3u;
             if (!strcmp(nm, "Play")) {
-                if (!MR32(self + 16)) { MR32(self + 16) = 1; MR32(self + 24) = now; }
+                if (!MR32(self + 16)) { MR32(self + 16) = 1; MR32(self + 24) = now; plat_audio_play(self, 1); }
             } else if (!strcmp(nm, "Stop")) {
+                if (MR32(self + 16)) plat_audio_play(self, 0);
                 MR32(self + 16) = 0; MR32(self + 20) = pos;
             } else if (!strcmp(nm, "SetCurrentPosition")) {
                 MR32(self + 20) = len ? COM_A(1) % len : 0; MR32(self + 24) = now;
@@ -972,11 +979,10 @@ int com_call(CPU *c, uint32_t magic) {
             r = 0;
         } else if (!strcmp(nm, "Unlock")) {
             /* Unlock(this, p1, n1, p2, n2): the mixer has written what it
-             * locked.  Nothing is played; PROSTREET_WAVDUMP=1 appends the bytes
-             * to out/audio/dsbuf_<obj>.pcm (format in the .txt next to it), and
-             * the first non-silent write is logged either way. */
-            static int wav = -1; static int heard;
-            if (wav < 0) { const char *e = getenv("PROSTREET_WAVDUMP"); wav = e && *e == '1'; }
+             * locked; the platform layer gets each range (platform.h:
+             * natively PROSTREET_WAVDUMP=1 writes it to out/audio/).  The
+             * first non-silent write is logged either way. */
+            static int heard;
             for (int k = 0; k < 2; k++) {
                 uint32_t p = COM_A(1 + 2 * k), n = COM_A(2 + 2 * k);
                 if (!p || !n || n > len || !mem_range_committed(p, n)) continue;
@@ -985,19 +991,7 @@ int com_call(CPU *c, uint32_t magic) {
                     if (heard) fprintf(stderr, "audio: first non-silent mix into sound buffer %#x (%u Hz, %u ch, %u bit)\n",
                                        self, MR32(self + 32), MR32(self + 28) & 0xffff, MR32(self + 28) >> 16);
                 }
-                if (wav) {
-                    char name[64];
-                    mkdir("out", 0755); mkdir("out/audio", 0755);
-                    snprintf(name, sizeof name, "out/audio/dsbuf_%08x.txt", self);
-                    FILE *f = fopen(name, "r");
-                    if (f) fclose(f);
-                    else if ((f = fopen(name, "w"))) {
-                        fprintf(f, "rate %u channels %u bits %u\n", MR32(self + 32), MR32(self + 28) & 0xffff, MR32(self + 28) >> 16);
-                        fclose(f);
-                    }
-                    snprintf(name, sizeof name, "out/audio/dsbuf_%08x.pcm", self);
-                    if ((f = fopen(name, "ab"))) { fwrite(g_mem + p, 1, n, f); fclose(f); }
-                }
+                plat_audio_unlock(self, p - buf, g_mem + p, n);
             }
             r = 0;
         } else if (!strcmp(nm, "GetFormat")) {
