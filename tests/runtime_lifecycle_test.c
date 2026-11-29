@@ -90,7 +90,6 @@ void sub_0052c6f0(CPU *c) { (void)c; }
 void sub_004e1480(CPU *c) { (void)c; }
 void sub_0052d5c0(CPU *c) { (void)c; }
 void sub_00435140(CPU *c) { (void)c; }
-void sub_004591a0(CPU *c) { (void)c; }
 
 /* Include actual runtime sources */
 #include "mem.c"
