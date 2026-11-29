@@ -59,6 +59,36 @@ uint32_t plat_process_id(void) { return 1000; }
 
 void plat_present(unsigned long frame) { (void)frame; }
 
+/* The page's picture of a software-drawn frame (PROSTREET_LIVE), registered
+ * with the host as kind 8: 4 words (magic "FRM1", sequence, width, height),
+ * then width x height RGBA pixels.  The sequence is odd while a frame is
+ * being written and even when it is whole, so the page copies only whole
+ * frames. */
+__attribute__((import_module("nfsu2"), import_name("register"))) int host_register(int kind, void *ptr, int size);
+#define FRAME_KIND 8
+#define FRAME_MAX_W 1920
+#define FRAME_MAX_H 1080
+void plat_frame(const uint8_t *bgra, uint32_t w, uint32_t h, uint32_t pitch, long frame) {
+    static uint32_t *buf;
+    (void)frame;
+    if (w > FRAME_MAX_W || h > FRAME_MAX_H) return;
+    if (!buf) {
+        size_t size = 16 + (size_t)FRAME_MAX_W * FRAME_MAX_H * 4;
+        if (!(buf = calloc(1, size))) return;
+        buf[0] = 0x314d5246u;                       /* "FRM1" */
+        host_register(FRAME_KIND, buf, (int)size);
+    }
+    __atomic_add_fetch(&buf[1], 1, __ATOMIC_SEQ_CST);   /* odd: writing */
+    buf[2] = w; buf[3] = h;
+    uint8_t *out = (uint8_t *)(buf + 4);
+    for (uint32_t y = 0; y < h; y++) {
+        const uint8_t *s = bgra + (size_t)y * pitch;
+        uint8_t *o = out + (size_t)y * w * 4;
+        for (uint32_t x = 0; x < w; x++, s += 4, o += 4) { o[0] = s[2]; o[1] = s[1]; o[2] = s[0]; o[3] = 255; }
+    }
+    __atomic_add_fetch(&buf[1], 1, __ATOMIC_SEQ_CST);   /* even: whole */
+}
+
 void plat_input_poll(uint8_t *state, uint32_t size) { (void)state; (void)size; }
 
 void plat_audio_create(uint32_t buf, uint32_t rate, uint32_t channels, uint32_t bits, uint32_t bytes) {

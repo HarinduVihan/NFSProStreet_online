@@ -42,6 +42,12 @@ uint32_t plat_process_id(void);
  * Natively nothing is shown (swrast.c renders frames offline). */
 void plat_present(unsigned long frame);
 
+/* A frame drawn in software (swrast.c, PROSTREET_LIVE): `bgra` is the
+ * guest's colour buffer, w x h pixels of 4 bytes (B, G, R, A), rows `pitch`
+ * bytes apart.  Natively nothing is shown; the wasm build hands it to the
+ * page. */
+void plat_frame(const uint8_t *bgra, uint32_t w, uint32_t h, uint32_t pitch, long frame);
+
 /* ---- input ----
  * IDirectInputDevice8::GetDeviceState: `state` is the guest buffer, already
  * cleared, `size` bytes (256 keyboard scan codes; 16 or 20 for

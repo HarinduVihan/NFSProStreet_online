@@ -16,6 +16,10 @@ const q = new URLSearchParams({ wasm: '/prostreet.wasm', pages: opt('--pages', '
   preopen: '.', savepreopen: '/savedata', save: 'prostreet-test' });
 if (!args.includes('--keep-save')) q.set('fresh', '1');   // a new profile each run unless --keep-save
 q.append('arg', 'artifacts/nfs.exe.unpacked');
+// --shot FILE: show the software-drawn frames on the page's canvas (PROSTREET_LIVE, every 60 frames unless given)
+// and save a picture of it every --every seconds (FILE gets the time in seconds before its extension)
+const shot = opt('--shot', ''), every = +opt('--every', 30);
+if (shot) { q.set('canvas', '1'); if (!envs.some(e => e.startsWith('PROSTREET_LIVE='))) envs.push('PROSTREET_LIVE=60'); }
 for (const e of envs) q.append('env', e);
 const url = `http://localhost:${port}/test/hostcheck.html?${q}`;
 
@@ -32,5 +36,18 @@ page.on('worker', w => w.on('console', m => console.log(`${stamp()} [worker] ${m
 console.log(`opening ${url}`);
 await page.goto(url);
 const done = page.waitForFunction(() => document.title === 'DONE', null, { timeout: secs * 1000 }).then(() => 'exited', () => 'timeout');
+if (shot) {
+  let n = 0;
+  const timer = setInterval(async () => {
+    n += every;
+    const file = shot.replace(/(\.\w+)?$/, m => `_${n}s${m || '.png'}`);
+    try {
+      const frames = await page.evaluate(() => globalThis.prostreetFrames ?? 0);
+      if (frames) { await page.locator('#frame').screenshot({ path: file }); console.log(`${stamp()} [shot] ${file} (${frames} frames drawn)`); }
+      else console.log(`${stamp()} [shot] no frame drawn yet`);
+    } catch (e) { console.log(`${stamp()} [shot] ${e.message}`); }
+  }, every * 1000);
+  void done.then(() => clearInterval(timer));
+}
 console.log(`${stamp()} ${await done}`);
 await browser.close();

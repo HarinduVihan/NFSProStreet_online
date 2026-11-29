@@ -41,6 +41,30 @@ const p = await startProcess({
   onLog: (s, fd, tid) => log(`[${tid}${fd === 2 ? '!' : ''}] ${s}`),
   onNote: log,
 });
+// ?canvas: draw the frames the module hands over as host kind 8 (ProStreet's software frames, PROSTREET_LIVE:
+// platform_web.c plat_frame) on a canvas: magic "FRM1", a sequence (odd while being written), width, height, RGBA
+if (q.has('canvas')) {
+  const cv = document.createElement('canvas'); cv.id = 'frame'; document.body.prepend(cv);
+  const g = cv.getContext('2d')!;
+  void p.registered(8).then(({ ptr }) => {
+    let last = 0;
+    const draw = () => {
+      const h32 = new Uint32Array(p.memory.buffer, ptr, 4);
+      const seq = Atomics.load(h32, 1), w = h32[2], h = h32[3];
+      if (seq !== last && !(seq & 1) && w && h) {
+        const px = new Uint8ClampedArray(w * h * 4);
+        px.set(new Uint8Array(p.memory.buffer, ptr + 16, w * h * 4));    // ImageData can't sit on a shared buffer
+        if (Atomics.load(h32, 1) === seq) {                              // not rewritten while copying
+          if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+          g.putImageData(new ImageData(px, w, h), 0, 0);
+          last = seq; (globalThis as any).prostreetFrames = ((globalThis as any).prostreetFrames ?? 0) + 1;
+        }
+      }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  });
+}
 // ?net=<name>: the virtual LAN (web/src/net) under that player name; the notices the app shows over the game, logged.
 // Free roam's friends (app/friends.ts), for tests: NFSU2_TEST_CLAIM is the keyphrase token the hello claims with,
 // front bumpers and the server's friend messages are logged ([bump], [friend]), the touched player is asked about at
