@@ -364,6 +364,9 @@ static uint32_t dev_backbuffer(void) {
     return g_backbuf;
 }
 
+/* the device's back buffer surface (swrast.c's live frames show it) */
+uint32_t com_backbuffer(void) { return g_backbuf; }
+
 /* The last reference to a resource went: drop its data. */
 static void res_free_data(uint32_t iface, uint32_t obj) {
     if (iface == IF_TEX || iface == IF_CUBETEX) {

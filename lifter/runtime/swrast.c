@@ -721,8 +721,12 @@ void sw_dev_call(CPU *c, const char *nm) {
                     g_want, n_draws, n_tris, n_pixels, n_skipped, nrts, g_want);
         }
         if (g_live_n && nrts) {
-            /* the first target drawn is the frame's main colour buffer (the dumps' rt00) */
-            uint32_t w, h, fmt, pitch, d = com_surf_data(rts[0], &w, &h, &fmt, &pitch);
+            /* the back buffer when the frame drew to it (the finished picture, menus and
+             * HUD included), else the first target drawn (the dumps' rt00) */
+            extern uint32_t com_backbuffer(void);
+            uint32_t show = rts[0], bb = com_backbuffer();
+            for (int i = 0; i < nrts; i++) if (rts[i] == bb) show = bb;
+            uint32_t w, h, fmt, pitch, d = com_surf_data(show, &w, &h, &fmt, &pitch);
             if (d && (fmt == 21 || fmt == 22)) plat_frame(g_mem + d, w, h, pitch, g_want);
         }
         tcache_clear();

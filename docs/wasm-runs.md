@@ -50,7 +50,7 @@ The page preopens the game folder as `.` and the saves as `/savedata`, which the
 | First-run script from `native-runs.md`: profile created, main menu | frame 12462 | frame 12462 |
 | Saved profile, `frames=5700,key=28,tap=28:FeMainMenu.fng` | frame 5842 | frame 5842 |
 | Speed with no software frames | ~59 fps (paced at 60) | 60 |
-| Title screen | drawn on the canvas (`PROSTREET_LIVE`) | `PROSTREET_FRAMEDUMP=6700` |
+| Title screen, main menu | drawn on the canvas (`PROSTREET_LIVE`), menus included | `PROSTREET_FRAMEDUMP` |
 | Race Day race driven by the AI (`ai` step, PR #29), from `--seed` | race ended at frame 18959; result, rewards, back to the hub; the race drawn on the canvas | race ended at frame 18994 |
 
 ## What the wasm build needed
