@@ -52,7 +52,7 @@ With `PROSTREET_GPU=1` the runtime writes the GPU command stream ([`webgpu-plan.
 http://localhost:8080/test/hostcheck.html?wasm=/prostreet.wasm&pages=40960&pool=32&preopen=.&savepreopen=/savedata&save=prostreet-test&seed=1&fresh=1&gpu=1&arg=artifacts/nfs.exe.unpacked&env=PROSTREET_GPU=1
 ```
 
-The keyboard reaches the game on that page (Enter, arrows, Esc). Headless Chromium can run WebGPU (SwiftShader, `--enable-unsafe-webgpu`) but loses the device as soon as a WebGPU canvas presents, so `--gpu` uses `gpu=offscreen`: the frames are drawn but not shown, and `--shot` reads the back buffer back.
+The keyboard reaches the game on that page (Enter, arrows, Esc), and so does the sound: the first click or key press starts it (browsers start audio only after one). Headless Chromium can run WebGPU (SwiftShader, `--enable-unsafe-webgpu`) but loses the device as soon as a WebGPU canvas presents, so `--gpu` uses `gpu=offscreen`: the frames are drawn but not shown, and `--shot` reads the back buffer back.
 
 ## Checked
 
@@ -65,6 +65,12 @@ The keyboard reaches the game on that page (Enter, arrows, Esc). Headless Chromi
 | Race Day race driven by the AI (`ai` step, PR #29), from `--seed` | race ended at frame 18959; result, rewards, back to the hub; the race drawn on the canvas | race ended at frame 18994 |
 
 | WebGPU (`--gpu`, from `--seed`) | intro movie, title screen, menus, car select and a Race Day race drawn by WebGPU with no WebGPU errors; the GPU process stays under 500 MB; 10–20 fps on SwiftShader in a loaded VM | a race frame replayed offline (`gpurec-play.mjs`) matches `swrast`'s dump of it |
+
+| Sound (`--gpu` or `--shot`, from `--seed`) | the game's mix plays through the page's AudioWorklet: 44,100 frames a second in and out, 10–25 ms queued, 7 underruns in 2.5 minutes | `PROSTREET_WAVDUMP=1` |
+
+## Sound
+
+The game mixes everything itself (EA's mixer, run as lifted code) into one streaming DirectSound buffer: 22,050 Hz stereo, written a 1 KB block at a time just ahead of the play cursor. `platform_web.c` takes each block written into that buffer while it plays, converts it to float, resamples it to 44.1 kHz and appends it to the ring that `web/src/audio`'s AudioWorklet plays (NFSU2's, `web/runtime/web/audio_proto.h`, host kind 2). The game never waits for the page: a block that doesn't fit, because nothing is playing yet, is dropped. `PROSTREET_SOUND=0` turns it off.
 
 ## What the wasm build needed
 
@@ -79,5 +85,4 @@ The keyboard reaches the game on that page (Enter, arrows, Esc). Headless Chromi
 ## Not done
 
 - The rest of WebGPU: [`webgpu-plan.md`](webgpu-plan.md) lists what the player doesn't replay yet.
-- Web Audio (`plat_audio_*`).
 - The real page (`web/src/main.ts`) instead of the test page.

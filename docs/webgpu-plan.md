@@ -77,7 +77,7 @@ Known: the cars' tyres are missing (the rims show). `swrast` misses them in the 
 1. The missing tyres.
 2. Fixed function, if a frame needs it.
 3. More frames checked against `swrast` with `gpurec-play.mjs`: menus, other events.
-4. The real page (`web/src/main.ts`), with keyboard and gamepad, and Web Audio from `plat_audio_unlock`.
+4. The real page (`web/src/main.ts`) instead of the test page, with the keyboard, gamepads and the sound the test page already has.
 
 ## Ownership
 

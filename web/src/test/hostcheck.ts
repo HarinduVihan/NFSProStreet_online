@@ -116,6 +116,12 @@ if (q.has('gpu')) {
     });
   }
 }
+// ... the sound: the ring of 44.1 kHz frames the module registers as kind 2 once the game plays its stream buffer
+// (platform_web.c plat_audio_*), played by src/audio's AudioWorklet; the first click or key press starts it
+if (q.has('canvas') || q.has('gpu')) {
+  const { attachAudio } = await import('../audio/index');
+  void attachAudio(p, { log }).then(audio => { (globalThis as any).prostreetAudio = () => audio.status(); });
+}
 // ... and the keyboard and mouse buttons into the block the module registers as kind 9 (platform_web.c
 // plat_input_poll): 256 DirectInput scan codes, then 8 mouse buttons, 0x80 while held
 if (q.has('canvas') || q.has('gpu')) {
