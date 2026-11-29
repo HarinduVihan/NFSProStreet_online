@@ -37,7 +37,8 @@ const url = `http://localhost:${port}/test/hostcheck.html?${q}`;
 // A browser profile kept between runs (--profile DIR), so the saves in the page's storage (OPFS) carry over to the
 // next run with --keep-save.
 const browser = await chromium.launchPersistentContext(opt('--profile', `${process.env.HOME}/.cache/prostreet-browser`),
-  { args: gpu ? ['--enable-unsafe-webgpu'] : [] });
+  // sound plays without a click here (a page needs one in a real browser)
+  { args: [...(gpu ? ['--enable-unsafe-webgpu'] : []), '--autoplay-policy=no-user-gesture-required'] });
 const page = browser.pages()[0] ?? await browser.newPage();
 const t0 = Date.now();
 const stamp = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6);
@@ -65,5 +66,11 @@ if (shot) {
   }, every * 1000);
   void done.then(() => clearInterval(timer));
 }
+// the sound's counters every 30 s (hostcheck.html?gpu or ?canvas attaches it): frames queued, played quanta, loud ones
+const audioTimer = setInterval(async () => {
+  const a = await page.evaluate(() => globalThis.prostreetAudio?.()).catch(() => null);
+  if (a) console.log(`${stamp()} [audio] ${a.state} fill ${a.fill} quanta ${a.quanta} loud ${a.loudQuanta} underruns ${a.underruns} mixed ${a.mixedFrames}`);
+}, 30000);
+void done.then(() => clearInterval(audioTimer));
 console.log(`${stamp()} ${await done}`);
 await browser.close();
