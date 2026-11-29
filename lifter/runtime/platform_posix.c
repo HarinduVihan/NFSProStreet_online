@@ -231,12 +231,18 @@ void plat_watch_writes(uint32_t lo, uint32_t hi) {
                 lo, hi, (unsigned long long)plo, (unsigned long long)phi);
 }
 
+uint32_t plat_process_id(void) { return (uint32_t)getpid(); }
+
 /* ------------------------------------------------------------------ */
 /* frame and input: nothing is shown and no host keyboard is read      */
 
 void plat_present(unsigned long frame) { (void)frame; }
 
 void plat_input_poll(uint8_t *state, uint32_t size) { (void)state; (void)size; }
+
+void plat_frame(const uint8_t *bgra, uint32_t w, uint32_t h, uint32_t pitch, long frame) {
+    (void)bgra; (void)w; (void)h; (void)pitch; (void)frame;
+}
 
 /* ------------------------------------------------------------------ */
 /* sound: nothing is played.  PROSTREET_WAVDUMP=1 appends every

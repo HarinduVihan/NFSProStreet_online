@@ -32,7 +32,9 @@ void mem_watch_write_range(uint32_t lo, uint32_t hi);
 void mem_fault_handler_install(void);
 void mem_altstack_install(void);
 void mem_report(void);
-extern uint8_t *g_mem;
+#ifndef __wasm__
+extern uint8_t *g_mem;   /* wasm: a macro for address 0 (cpu.h) */
+#endif
 extern uint8_t g_cbits[1u << 16];
 /* The CPU the current host thread is running guest code on.  Thread-local
  * so that the fault handler reports the CPU of the thread that actually
@@ -69,6 +71,22 @@ extern RtLog g_rtlog[RTLOG_SIZE];
 extern uint64_t g_rtlog_n;
 void rtlog(uint32_t kind, uint32_t a, uint32_t b, uint32_t c);
 void rtlog_dump(int n);
+/* guest CPUs, for PROSTREET_WATCHDOG's per-thread report (boot.c) */
+void rt_cpu_register(CPU *c);
+void rt_cpu_unregister(CPU *c);
+void rt_threads_report(void);   /* each guest thread's esp and return addresses */
+/* Host stacks for guest threads.  Natively the lifted code's deep guest call
+ * chains run on them (the main thread got 1 GB, the others 64 MB).  In wasm
+ * those chains use the engine's own stack, and these are only the C shadow
+ * stack in linear memory, carved out of the space above the guest: 1.5 GB of
+ * them left the browser's memory no room for the next thread. */
+#ifdef __wasm__
+#define HOST_MAIN_STACK   (16ull << 20)
+#define HOST_THREAD_STACK (4ull << 20)
+#else
+#define HOST_MAIN_STACK   (1ull << 30)
+#define HOST_THREAD_STACK (64ull << 20)
+#endif
 enum { RT_IMPORT = 1, RT_INDIRECT = 2, RT_TRAP = 3, RT_FAULT = 4 };
 
 /* Guest heap arena used by the HLE allocator (win32.c). */

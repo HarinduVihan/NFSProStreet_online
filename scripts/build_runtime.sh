@@ -4,7 +4,9 @@
 #   scripts/build_runtime.sh [gen-dir]
 #
 # Produces out/prostreet.  Set FULL=1 to ignore cached objects, J=<n> to
-# choose the parallelism.
+# choose the parallelism.  scripts/build_wasm.sh runs this with the wasm
+# toolchain: PLATFORM=web (platform_web.c instead of platform_posix.c),
+# LDFLAGS and LIBS for its link.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,6 +15,7 @@ OBJ="${OBJ:-$ROOT/out/obj-runtime}"
 BIN="${BIN:-$ROOT/out/prostreet}"
 J="${J:-$(nproc)}"
 CC="${CC:-gcc}"
+PLATFORM="${PLATFORM:-posix}"
 CFLAGS="${CFLAGS:--O1 -w -fno-strict-aliasing -fwrapv -fno-stack-protector}"
 # The hand-written runtime is compiled with warnings on: -w once hid a GCC
 # nested-function error in mem.c that broke the build in a much worse way.
@@ -43,6 +46,7 @@ compile_one() {
     if [ -n "${STRICT:-}" ] && printf '%s\n' "$out" | grep -q "warning:"; then
         printf '%s\n' "$out" | head -30
         echo "WARNINGS in $src" >&2
+        rm -f "$obj"     # or the next build would take it as up to date
         return 1
     fi
 }
@@ -85,7 +89,7 @@ fi
 
 echo "== runtime =="
 export DEPS="$ROOT/lifter/runtime/rt.h $ROOT/lifter/runtime/cpu.h"
-for src in mem platform_posix hdfont gamefixes aems autotest dispatch win32 impargs boot d3d9_hle d3dx9_hle d3dx_effect swrast com; do
+for src in mem platform_$PLATFORM hdfont gamefixes aems autotest dispatch win32 impargs boot d3d9_hle d3dx9_hle d3dx_effect swrast com; do
     compile_one "$ROOT/lifter/runtime/$src.c" "$OBJ/rt_$src.o" $RTFLAGS -I "$ROOT/lifter/runtime" -I "$GEN"
 done
 
@@ -94,5 +98,5 @@ export DEPS="$ROOT/lifter/runtime/cpu.h $GEN/decls.h"
 compile_one "$ROOT/lifter/runtime/seh_lifted.c" "$OBJ/rt_seh_lifted.o" $CFLAGS -I "$ROOT/lifter/runtime" -I "$GEN"
 
 echo "== linking $BIN =="
-$CC -no-pie -o "$BIN" "$OBJ"/*.o -lm -lpthread
+$CC ${LDFLAGS:--no-pie} -o "$BIN" "$OBJ"/*.o ${LIBS:--lm -lpthread}
 ls -l "$BIN"

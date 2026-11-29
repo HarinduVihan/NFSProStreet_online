@@ -68,6 +68,12 @@ export interface BootConfig {
   dataBase: string;        // URL prefix of the install folder (".../data/")
   manifestUrl: string;
   saveDir: string;         // OPFS directory name for the save overlay
+  /** the name the install folder is preopened as (default '/data'); '.' for a module that opens its files by
+   *  relative paths (ProStreet's runtime: game/..., artifacts/...) */
+  dataPreopen?: string;
+  /** the name the save folder is preopened as (default '/save'); 'savedata' for ProStreet's runtime, which keeps its
+   *  saves in <cwd>/savedata, an absolute path under WASI (SHGetFolderPathA, win32.c): '/savedata' */
+  savePreopen?: string;
   /** 'memory': playing without saving (shell.ts): /save is a folder in the I/O worker's memory, the save folder's files
    *  that read copied in at the start, and nothing written to the browser's storage (io-worker.ts MemDir) */
   saves?: 'memory';

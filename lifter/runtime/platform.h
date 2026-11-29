@@ -33,11 +33,20 @@ void plat_fault_install(void);
 void plat_altstack_install(void);
 void plat_watch_writes(uint32_t lo, uint32_t hi);
 
+/* The process id the guest sees (TEB, GetCurrentProcessId). */
+uint32_t plat_process_id(void);
+
 /* ---- frame ----
  * Called once per IDirect3DDevice9::Present, after the runtime's own
  * per-frame work (frame dumps, scripted input) and before the frame pacing.
  * Natively nothing is shown (swrast.c renders frames offline). */
 void plat_present(unsigned long frame);
+
+/* A frame drawn in software (swrast.c, PROSTREET_LIVE): `bgra` is the
+ * guest's colour buffer, w x h pixels of 4 bytes (B, G, R, A), rows `pitch`
+ * bytes apart.  Natively nothing is shown; the wasm build hands it to the
+ * page. */
+void plat_frame(const uint8_t *bgra, uint32_t w, uint32_t h, uint32_t pitch, long frame);
 
 /* ---- input ----
  * IDirectInputDevice8::GetDeviceState: `state` is the guest buffer, already

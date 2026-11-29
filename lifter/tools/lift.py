@@ -313,6 +313,7 @@ MAXFUNC_INSNS = int(_os_pc.environ.get('MAXFUNC_INSNS', '') or 0)
 # an instruction touching c->st/c->top, end of block) only the modified slots
 # still on the stack are written back and c->top is updated once.
 import re as _re
+_PUSHRET_CONT = _re.compile(r'if \(c->eip == 0x([0-9a-f]+)u\) dispatch_indirect\(c, 0x\1u\);')
 _ST_RE = _re.compile(r'ST\((\d+)\)')
 _STA_RE = _re.compile(r'ST\((\d+)\)\s*=(?!=)')
 _BOUNDARY_RE = _re.compile(r'\b\w+\(c[,)]|\breturn\b|c->st|c->top|\bST\(|FPUSH|FPOP|fsw_get')
@@ -2170,6 +2171,20 @@ class Lifter:
                 self.cur_fmask = self.fafter.get(i.address, F_ALL)
                 try:
                     lines = self.insn(i, targets)
+                    # SecuROM's obfuscated calls (PUSHRET) continue at A, A's own function,
+                    # after the target returns: a call in tail position.  In a loop (0x52bbd0
+                    # runs one 9500 times) each pass nested two more host frames, ~19,000
+                    # deep, past a browser's ~1 MB wasm stack.  PUSHRET_CONT (cpu.h) makes
+                    # it a real tail call where the compiler can (clang's musttail).  (A
+                    # goto to A's block in this function is not the same: registers and
+                    # flags kept in this function's locals are stale after the call.)
+                    for k_, l_ in enumerate(lines):
+                        m_ = _PUSHRET_CONT.fullmatch(l_)
+                        if m_ and k_ + 1 < len(lines) and lines[k_ + 1] == "return;" and self.in_text(int(m_.group(1), 16)):
+                            # (no new target: making A an entry would change how the functions
+                            # around it are split, and the native run then failed after car select)
+                            a_ = int(m_.group(1), 16)
+                            lines[k_] = f"if (c->eip == 0x{a_:x}u) PUSHRET_CONT(c, 0x{a_:x}u);"
                     # LOCK-prefixed read-modify-write (and xchg with memory, which is
                     # locked implicitly): the guest's interlocked refcounts and
                     # spinlocks run on several host threads, so the sequence must not

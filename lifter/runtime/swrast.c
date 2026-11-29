@@ -11,8 +11,14 @@
  * The device state is tracked from the first call when the variable is set;
  * drawing happens only in frame N.  Render targets are the surfaces' own
  * storage in guest memory, so a texture that was rendered to samples like
- * any other. */
+ * any other.
+ *
+ * PROSTREET_LIVE=N renders every Nth frame the same way and hands its back
+ * buffer to the platform layer (plat_frame: the wasm build's page draws it on
+ * a canvas) instead of writing files: a slow picture of the running game where
+ * there is no GPU renderer yet. */
 #include "rt.h"
+#include "platform.h"
 #include "cpu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,11 +40,17 @@ static struct { uint32_t x, y, w, h; float minz, maxz; } vp;
 static float *zbuf; static uint32_t zw, zh;
 static uint32_t rts[32]; static int nrts;
 static unsigned n_draws, n_tris, n_pixels, n_skipped;
+static long g_live_n;          /* PROSTREET_LIVE: every this many frames, 0 = off */
+static int g_dump;             /* the frame being drawn was asked for as files (FRAMEDUMP, dump step) */
 
 int sw_enabled(void) {
     if (g_want == -2) {
         const char *e = getenv("PROSTREET_FRAMEDUMP");
-        g_want = e ? atol(e) : -1;
+        const char *l = getenv("PROSTREET_LIVE");
+        g_live_n = l ? atol(l) : 0;
+        if (g_live_n < 0) g_live_n = 0;
+        g_want = e ? atol(e) : g_live_n ? g_live_n : -1;
+        g_dump = e != NULL;
         rs[7] = 1; rs[14] = 1; rs[23] = 4; rs[22] = 3; rs[19] = 2; rs[20] = 1; rs[168] = 0xf; rs[25] = 8; rs[171] = 1;
         for (int i = 0; i < 20; i++) { samp[i][1] = samp[i][2] = 1; samp[i][5] = samp[i][6] = 1; }
     }
@@ -619,7 +631,7 @@ static void write_ppm(const char *name, uint32_t surf) {
 void sw_frame(long frame) { g_frame = frame; }
 
 /* autotest.c's "dump" step: render frame f (needs PROSTREET_FRAMEDUMP set, so state is tracked) */
-void sw_request_dump(long f) { if (sw_enabled()) g_want = f; }
+void sw_request_dump(long f) { if (sw_enabled()) { g_want = f; g_dump = 1; } }
 
 void sw_dev_call(CPU *c, const char *nm) {
     int live = g_frame == g_want;
@@ -699,13 +711,28 @@ void sw_dev_call(CPU *c, const char *nm) {
             draw(A(1), A(4), g_mem + A(5), A(6) == 102, 0, 0); up_data = NULL;
         } else n_skipped++;
     } else if (!strcmp(nm, "Present")) {
-        char name[96];
-        for (int i = 0; i < nrts; i++) {
-            snprintf(name, sizeof name, "out/frame_%ld_rt%02d_%08x.ppm", g_want, i, rts[i]);
-            write_ppm(name, rts[i]);
+        if (g_dump) {
+            char name[96];
+            for (int i = 0; i < nrts; i++) {
+                snprintf(name, sizeof name, "out/frame_%ld_rt%02d_%08x.ppm", g_want, i, rts[i]);
+                write_ppm(name, rts[i]);
+            }
+            fprintf(stderr, "swrast: frame %ld: %u draws, %u triangles, %u pixels written, %u skipped; %d render targets in out/frame_%ld_rt*.ppm\n",
+                    g_want, n_draws, n_tris, n_pixels, n_skipped, nrts, g_want);
         }
-        fprintf(stderr, "swrast: frame %ld: %u draws, %u triangles, %u pixels written, %u skipped; %d render targets in out/frame_%ld_rt*.ppm\n",
-                g_want, n_draws, n_tris, n_pixels, n_skipped, nrts, g_want);
+        if (g_live_n && nrts) {
+            /* the back buffer when the frame drew to it (the finished picture, menus and
+             * HUD included), else the first target drawn (the dumps' rt00) */
+            extern uint32_t com_backbuffer(void);
+            uint32_t show = rts[0], bb = com_backbuffer();
+            for (int i = 0; i < nrts; i++) if (rts[i] == bb) show = bb;
+            uint32_t w, h, fmt, pitch, d = com_surf_data(show, &w, &h, &fmt, &pitch);
+            if (d && (fmt == 21 || fmt == 22)) plat_frame(g_mem + d, w, h, pitch, g_want);
+        }
         tcache_clear();
+        /* each drawn frame counts its own (they added up across a run's dumps) */
+        n_draws = n_tris = n_pixels = n_skipped = 0; nrts = 0;
+        g_dump = 0;
+        if (g_live_n) g_want = g_frame + g_live_n;
     }
 }

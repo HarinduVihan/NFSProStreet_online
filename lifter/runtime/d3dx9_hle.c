@@ -22,11 +22,6 @@ void d3dx9_log(const char* format, ...) {
     va_end(args);
 }
 
-/* ===== Helper: float equality with epsilon ===== */
-static inline int float_eq(float a, float b) {
-    return fabsf(a - b) < 1e-6f;
-}
-
 /* ===== D3DXMatrixMultiply =====
  * pOut = pM1 * pM2
  * Standard row-major 4x4 matrix multiplication

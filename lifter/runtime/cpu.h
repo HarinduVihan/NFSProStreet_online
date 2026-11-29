@@ -16,7 +16,9 @@
  * g_mem + a is plain integer arithmetic and every MR* is one load/store with
  * the guest displacement in the offset immediate. */
 #define g_mem ((uint8_t *)0)
-#define GUEST_END 0x28000000u
+#ifndef GUEST_END
+#define GUEST_END 0x28000000u   /* NFSU2 web; ProStreet builds with -DGUEST_END=0x80000000u (scripts/build_wasm.sh) */
+#endif
 #define GSZ ((uint64_t)GUEST_END)
 #else
 extern uint8_t *g_mem;
@@ -159,6 +161,23 @@ void callchk_slow(struct CPU *c, uint32_t expect);
     (c_)->eip = _dc; __attribute__((musttail)) return dispatch_tail(c_); }
 #else
 #define DISPATCH_TAIL(c_, t_) { dispatch_indirect((c_), (uint32_t)(t_)); return; }
+#endif
+/* The continuation of SecuROM's obfuscated call (lift.py PUSHRET): run A's
+ * function in tail position.  clang's musttail makes it a real tail call
+ * (return_call in wasm) to A's lifted function (dispatch_fast, as
+ * DISPATCH_CALL finds it), so a loop of such calls (0x52bbd0, 9500 passes)
+ * does not nest host frames past a browser's ~1 MB wasm stack.  The native
+ * build keeps the dispatch it always had, on its large stacks. */
+#if defined(__clang__) && defined(__has_attribute)
+#if __has_attribute(musttail)
+#define PUSHRET_MUSTTAIL 1
+#endif
+#endif
+#if defined(PUSHRET_MUSTTAIL) && defined(__wasm__)
+#define PUSHRET_CONT(c_, a_) do { guest_fn_t _pf = dispatch_fast((a_)); \
+    if (_pf) { __attribute__((musttail)) return _pf(c_); } dispatch_indirect((c_), (a_)); } while (0)
+#else
+#define PUSHRET_CONT(c_, a_) dispatch_indirect((c_), (a_))
 #endif
 
 typedef struct CPU {
@@ -631,7 +650,9 @@ static inline int mem_range_committed(uint32_t a, uint64_t n){
 /* Copy the guest C string at va into buf (at most cap-1 bytes, NUL ended),
  * checking each page before reading it.  NULL when va is 0 or uncommitted. */
 static inline const char *guest_cstr(uint32_t va, char *buf, uint32_t cap){
+#ifndef __wasm__
     extern uint8_t *g_mem;
+#endif
     if (!va || !cap || !mem_is_committed(va)) return 0;
     uint32_t i = 0;
     for (; i + 1 < cap; i++) {
