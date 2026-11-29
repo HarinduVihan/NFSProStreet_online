@@ -5,8 +5,9 @@
 //
 //   node web/tools/browser-prostreet.mjs [--port 8080] [--secs 300] [--pages 40960] [--keep-save | --seed] [--env PROSTREET_X=Y ...]
 //
-// Needs Playwright's Chromium (npx playwright install chromium).
+// Needs Playwright's Chromium (npx playwright install chromium) or system Chrome/Chromium.
 import { chromium } from 'playwright';
+import fs from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -36,9 +37,12 @@ const url = `http://localhost:${port}/test/hostcheck.html?${q}`;
 // No engine flags: the game has to fit the stack a page gets (about 1 MB in a Chrome worker), as players' browsers give.
 // A browser profile kept between runs (--profile DIR), so the saves in the page's storage (OPFS) carry over to the
 // next run with --keep-save.
-const browser = await chromium.launchPersistentContext(opt('--profile', `${process.env.HOME}/.cache/prostreet-browser`),
-  // sound plays without a click here (a page needs one in a real browser)
-  { args: [...(gpu ? ['--enable-unsafe-webgpu'] : []), '--autoplay-policy=no-user-gesture-required'] });
+const chromePath = opt('--browser', process.env.CHROMIUM || ['/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(p => fs.existsSync(p)));
+const launchOpts = {
+  ...(chromePath ? { executablePath: chromePath } : {}),
+  args: [...(gpu ? ['--enable-unsafe-webgpu'] : []), '--autoplay-policy=no-user-gesture-required', '--no-sandbox']
+};
+const browser = await chromium.launchPersistentContext(opt('--profile', `${process.env.HOME}/.cache/prostreet-browser`), launchOpts);
 const page = browser.pages()[0] ?? await browser.newPage();
 const t0 = Date.now();
 const stamp = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6);
