@@ -20,6 +20,11 @@
  *   frames=N                 wait N frames
  *   dialog[:T]               until the open dialog (DialogInstance
  *                            0x00ab2870) takes accept: its +0x28 byte is 1
+ *   ai[=N]                   hand player N's car (default 0) to the game's
+ *                            AI driver: the game's own ForceAIControl
+ *                            (sub_006ea6f0; players at 0x00ace444, count
+ *                            0x00ace44c), which turns on the AI control of
+ *                            the player's human-AI interface
  *   dump                     render the next frame in software
  *                            (needs PROSTREET_FRAMEDUMP set, e.g. to 999999,
  *                            so the software renderer tracks device state)
@@ -34,6 +39,7 @@
 #include <string.h>
 #include <strings.h>
 #include "cpu.h"
+#include "rt.h"
 
 extern void sw_request_dump(long frame);
 extern void win32_post_char(uint32_t ch);
@@ -42,9 +48,10 @@ extern void win32_post_char(uint32_t ch);
 _Atomic int g_script_key = -1;
 _Atomic int g_script_key2 = -1, g_script_key3 = -1;   /* more keys held with it (key=200+205) */
 
-enum { S_WAIT, S_FLOW, S_KEY, S_TEXT, S_FRAMES, S_DUMP, S_DIALOG, S_TAP };
+enum { S_WAIT, S_FLOW, S_KEY, S_TEXT, S_FRAMES, S_DUMP, S_DIALOG, S_TAP, S_AI };
 typedef struct { int op; long a, b, b2, b3; char s[64]; } Step;
-static Step g_step[64];
+#define MAX_STEPS 256   /* a full Race Day (hub, matchup, race, results, rewards per event) is ~60 */
+static Step g_step[MAX_STEPS];
 static int g_nsteps = -1, g_cur;
 static long g_since;                    /* frame the current step started */
 
@@ -74,7 +81,7 @@ static const char *top_package(void) {
 static void parse(void) {
     g_nsteps = 0;
     const char *e = getenv("PROSTREET_SCRIPT");
-    while (e && *e && g_nsteps < 64) {
+    while (e && *e && g_nsteps < MAX_STEPS) {
         const char *end = strchr(e, ',');
         size_t len = end ? (size_t)(end - e) : strlen(e);
         char tok[96];
@@ -104,6 +111,7 @@ static void parse(void) {
         else if (!strcmp(tok, "text") && val)   { s->op = S_TEXT; snprintf(s->s, sizeof s->s, "%s", val); }
         else if (!strcmp(tok, "frames") && val) { s->op = S_FRAMES; s->a = atol(val); }
         else if (!strcmp(tok, "dump"))          { s->op = S_DUMP; }
+        else if (!strcmp(tok, "ai"))            { s->op = S_AI; s->b = val ? atol(val) : 0; }
         else if (!strcmp(tok, "tap") && val && opt) {
             s->op = S_TAP; s->b = atol(val);
             char *t = strchr(opt, ':'); if (t) *t++ = 0;
@@ -116,6 +124,7 @@ static void parse(void) {
                                s->b2 < -1 || s->b2 > 263 || s->b3 < -1 || s->b3 > 263)) { fprintf(stderr, "script: bad key step, ignored\n"); continue; }
         g_nsteps++;
     }
+    if (e && *e) fprintf(stderr, "script: more than %d steps; the rest are ignored\n", MAX_STEPS);
     if (g_nsteps) fprintf(stderr, "script: %d steps\n", g_nsteps);
 }
 
@@ -173,6 +182,21 @@ void autotest_tick(long frame) {
     case S_FRAMES:
         if (el >= s->a) done = 1;
         break;
+    case S_AI: {
+        /* runs on the game thread, inside its Present call: keep the
+         * caller's registers as they were */
+        CPU *c = g_cur_cpu;
+        uint32_t n = mem_is_committed(0x00ace44cu) ? MR32(0x00ace44cu) : 0;
+        if (!c || !n) { fprintf(stderr, "script: frame %ld: ai: no player yet (%u players)\n", frame, n); done = 1; break; }
+        uint32_t save[9] = { c->eax, c->ecx, c->edx, c->ebx, c->esp, c->ebp, c->esi, c->edi, c->eip };
+        PUSH32((uint32_t)s->b);
+        guest_call(c, 0x006ea6f0u);          /* ForceAIControl(player): cdecl */
+        c->eax = save[0]; c->ecx = save[1]; c->edx = save[2]; c->ebx = save[3]; c->esp = save[4];
+        c->ebp = save[5]; c->esi = save[6]; c->edi = save[7]; c->eip = save[8];
+        fprintf(stderr, "script: frame %ld: ai: ForceAIControl(%ld) called (%u players)\n", frame, s->b, n);
+        done = 1;
+        break;
+    }
     case S_DUMP:
         sw_request_dump(frame + 1);
         fprintf(stderr, "script: frame %ld: dump of frame %ld requested\n", frame, frame + 1);
