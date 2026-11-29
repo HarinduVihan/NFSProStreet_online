@@ -1770,6 +1770,41 @@ void dispatch_report(void) {
     }
 }
 
+#define RT_MAX_CPUS 64
+static CPU *volatile g_cpus[RT_MAX_CPUS];
+
+void rt_cpu_register(CPU *c) {
+    for (int i = 0; i < RT_MAX_CPUS; i++)
+        if (__sync_bool_compare_and_swap(&g_cpus[i], (CPU *)0, c)) return;
+}
+
+void rt_cpu_unregister(CPU *c) {
+    for (int i = 0; i < RT_MAX_CPUS; i++)
+        if (__sync_bool_compare_and_swap(&g_cpus[i], c, (CPU *)0)) return;
+}
+
+/* Each guest thread's stack pointer and the return addresses on its stack:
+ * values in the game's code just after a call (e8 rel32, ff 15 [m32],
+ * ff d0-d7 reg).  Lifted code keeps esp current but not eip. */
+void rt_threads_report(void) {
+    for (int i = 0; i < RT_MAX_CPUS; i++) {
+        CPU *c = g_cpus[i];
+        if (!c) continue;
+        uint32_t sp = c->esp;
+        fprintf(stderr, "    cpu %d: esp=%08x fs=%08x  returns:", i, sp, c->fs_base);
+        int shown = 0;
+        for (uint32_t a = sp; a < sp + 0x800 && shown < 12 && mem_is_committed(a) && mem_is_committed(a + 3); a += 4) {
+            uint32_t v = MR32(a);
+            if (v < 0x00401006u || v >= 0x00968000u || !mem_is_committed(v - 6)) continue;
+            if (MR8(v - 5) == 0xe8 || (MR8(v - 6) == 0xff && MR8(v - 5) == 0x15) || (MR8(v - 2) == 0xff && (MR8(v - 1) & 0xf8) == 0xd0)) {
+                fprintf(stderr, " %08x", v);
+                shown++;
+            }
+        }
+        fprintf(stderr, "\n");
+    }
+}
+
 void rtlog_dump(int n) {
     uint64_t total = g_rtlog_n;
     int shown = 0;

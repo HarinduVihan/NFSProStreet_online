@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #define ENTRY_VA 0x00828c25u
@@ -49,6 +50,7 @@ static void *guest_main(void *arg) {
     c->fs_base = TEB_BASE;
     c->gs_base = TEB_BASE;
     g_cur_cpu = c;
+    rt_cpu_register(c);
 
     /* Initialize chunk descriptor list at 0x00ab47d4 (C++ constructor sub_0095aa70) */
     c->ecx = 0x00ab47d4u;
@@ -797,6 +799,26 @@ static void apply_watch_env(void) {
     mem_watch_write_range(start, end);
 }
 
+/* PROSTREET_WATCHDOG=N (debugging): every N seconds, print how many runtime
+ * events have been logged, the last guest function entered and the last
+ * events (imports, indirect calls).  For a run that stops making progress
+ * where nothing can interrupt it to look (the wasm build has no signals). */
+static void *watchdog_main(void *arg) {
+    unsigned secs = (unsigned)(uintptr_t)arg;
+    uint64_t last = 0;
+    for (unsigned t = secs;; t += secs) {
+        struct timespec ts = { (time_t)secs, 0 };
+        nanosleep(&ts, 0);
+        uint64_t n = g_rtlog_n;
+        fprintf(stderr, "[watchdog] %us: %llu runtime events (%llu new), last function %08x\n",
+                t, (unsigned long long)n, (unsigned long long)(n - last), g_last_fn);
+        rtlog_dump(30);
+        rt_threads_report();
+        last = n;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *pe = argc > 1 ? argv[1] : "artifacts/nfs.exe.unpacked";
     g_dump_path = pe;
@@ -1234,6 +1256,13 @@ int main(int argc, char **argv) {
 
     /* Arm write-watch AFTER dispatch_init so we catch any init-time writes */
     apply_watch_env();
+
+    {
+        const char *w = getenv("PROSTREET_WATCHDOG");
+        unsigned secs = w ? (unsigned)atoi(w) : 0;
+        pthread_t wt;
+        if (secs && pthread_create(&wt, 0, watchdog_main, (void *)(uintptr_t)secs) == 0) pthread_detach(wt);
+    }
 
     pthread_attr_t at;
     pthread_attr_init(&at);

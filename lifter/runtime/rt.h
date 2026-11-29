@@ -71,6 +71,10 @@ extern RtLog g_rtlog[RTLOG_SIZE];
 extern uint64_t g_rtlog_n;
 void rtlog(uint32_t kind, uint32_t a, uint32_t b, uint32_t c);
 void rtlog_dump(int n);
+/* guest CPUs, for PROSTREET_WATCHDOG's per-thread report (boot.c) */
+void rt_cpu_register(CPU *c);
+void rt_cpu_unregister(CPU *c);
+void rt_threads_report(void);   /* each guest thread's esp and return addresses */
 enum { RT_IMPORT = 1, RT_INDIRECT = 2, RT_TRAP = 3, RT_FAULT = 4 };
 
 /* Guest heap arena used by the HLE allocator (win32.c). */

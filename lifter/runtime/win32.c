@@ -429,6 +429,21 @@ static HEnt *h_get(uint32_t h) {
     return &g_h[i];
 }
 
+/* ReadFile/WriteFile on a file move the whole count unless the file ends
+ * (or an error stops them); read() and write() may move less, as WASI
+ * runtimes do for large requests.  Returns the bytes moved, or -1 if the
+ * first call fails. */
+static uint32_t file_rw(int wr, int fd, uint32_t va, uint32_t n) {
+    uint32_t done = 0;
+    while (done < n) {
+        ssize_t k = wr ? write(fd, g_mem + va + done, n - done) : read(fd, g_mem + va + done, n - done);
+        if (k < 0 && errno == EINTR) continue;
+        if (k <= 0) { if (k < 0 && !done) return 0xFFFFFFFFu; break; }
+        done += (uint32_t)k;
+    }
+    return done;
+}
+
 static void h_close(uint32_t h) {
     if ((h & 0xF0000000u) != 0x60000000u) {
         if (h - 0x20000u < 0x10000u) close((int)(h - 0x20000u));
@@ -487,6 +502,7 @@ static void *guest_thread(void *arg) {
     c->esi = 0;
     c->edi = 0;
     g_cur_cpu = c;                    /* thread-local (see rt.h) */
+    rt_cpu_register(c);
 
     /* Diagnostics: the fault that started this investigation happened with
      * fs_base == 0 in the CPU that the lifted code was reading.  Print the
@@ -529,6 +545,7 @@ static void *guest_thread(void *arg) {
     pthread_cond_broadcast(&h->cv);
     int is_closed = h->closed;
     pthread_mutex_unlock(&h->m);
+    rt_cpu_unregister(c);
     free(c);
 
     if (is_closed) {
@@ -1746,10 +1763,10 @@ int win32_call(CPU *c, uint32_t idx) {
         if (getenv("PROSTREET_READTRACE"))
             fprintf(stderr, "  [ReadFile] h=%08x buf=%08x n=%08x ovl=%08x ret=%08x esp=%08x\n",
                     A(0), A(1), A(2), A(4), c->eip, c->esp);
-        r = (uint32_t)read((int)(A(0) - 0x20000u), g_mem + A(1), A(2));
+        r = file_rw(0, (int)(A(0) - 0x20000u), A(1), A(2));
         if (A(3)) MR32(A(3)) = r;
     } else if (str_eq(n, "WriteFile")) {
-        r = (uint32_t)write((int)(A(0) - 0x20000u), g_mem + A(1), A(2));
+        r = file_rw(1, (int)(A(0) - 0x20000u), A(1), A(2));
         if (A(3)) MR32(A(3)) = r;
     } else if (str_eq(n, "SetFilePointer")) {
         r = (uint32_t)lseek((int)(A(0) - 0x20000u), (off_t)(int32_t)A(1), (int)A(3));
