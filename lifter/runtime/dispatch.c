@@ -275,6 +275,31 @@ static void sub_00428550_impl(CPU *restrict c) {
     }
 }
 
+void sub_00463e90(CPU *restrict c);
+
+static void sub_01a0d570_impl(CPU *restrict c) {
+    uint32_t esi = c->ecx;
+    uint32_t edi = MR32(c->esp + 4u); /* arg1 (size) */
+    if (edi <= 1u) {
+        MR32(esi) = 0xb4c9e4u;
+        MR32(esi + 4u) = 0xb4c9e4u;
+        MR32(esi + 8u) = 0xb4c9e5u;
+    } else {
+        /* Allocate buffer via Fastmem::Alloc (sub_00463e90) */
+        PUSH32(MR32(0x19f3000u)); /* tag */
+        PUSH32(edi);              /* size */
+        c->ecx = 0xabb060u;       /* allocator */
+        PUSH32(0x1a0d5a4u);       /* ret_addr */
+        sub_00463e90(c);
+        uint32_t ptr = c->eax;
+        MR32(esi) = ptr;
+        MR32(esi + 4u) = ptr;
+        MR32(esi + 8u) = ptr + edi;
+    }
+    POP32(c->eip);
+    c->esp += 4u; /* ret 4 */
+}
+
 static void sub_01a01120_impl(CPU *restrict c) {
     PUSH32(c->ecx);
     PUSH32(c->ebx);
@@ -617,6 +642,7 @@ void dispatch_init(void) {
             { 0x00428550, sub_00428550_impl },
             { 0x0042857c, sub_0042857c_impl },
             { 0x00431060, sub_019f7630_impl },
+            { 0x004dd540, sub_01a0d570_impl },
             { 0x0044bfd0, sub_0044bfd0 },
             { 0x004add90, sub_004add90 },
             { 0x004c8280, sub_004c8280 },
@@ -632,7 +658,8 @@ void dispatch_init(void) {
             guest_fn_t *slot = &g_dtab[ovr[i].addr - TEXT_BASE];
             char key[16];
             snprintf(key, sizeof key, "0x%x", ovr[i].addr);
-            int force_inst = (ovr[i].addr == 0x00431060u || ovr[i].addr == 0x00428550u);
+            int force_inst = (ovr[i].addr == 0x00431060u || ovr[i].addr == 0x00428550u ||
+                              ovr[i].addr == 0x004dd540u);
             if (!force_inst && *slot && !(force && (!strcmp(force, "all") || strstr(force, key)))) continue;
             if (*slot) fprintf(stderr, "dispatch: %s replaces the lifted %s\n", force_inst ? "builtin-override" : "PROSTREET_FORCE_OVERRIDE", key);
             *slot = ovr[i].fn;
@@ -1304,12 +1331,14 @@ static guest_fn_t diabolus_impl(uint32_t a) {
     if (a == 0x01a01120) return sub_01a01120_impl;
     if (a == 0x01a0114c) return sub_01a0114c_impl;
     if (a == 0x019f7630) return sub_019f7630_impl;
+    if (a == 0x01a0d570) return sub_01a0d570_impl;
     return NULL;
 }
 
 /* PROSTREET_FORCE_OVERRIDE="0xADDR[,...]" or "all": prefer the hand-written
  * function at these addresses even when a lifted one exists. */
 static int override_forced(uint32_t a) {
+    if (a == 0x01a0d570u) return 1;
     static const char *force;
     static int read;
     if (!read) { force = getenv("PROSTREET_FORCE_OVERRIDE"); read = 1; }
