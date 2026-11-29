@@ -792,6 +792,23 @@ static void upload_pres(CPU *c, Fx *fx, FxShader *sh) {
     free(r);
 }
 
+/* cfScaleUVs scales the car effects' compressed texture coordinates (the
+ * vertex shader's oT0 = (TEXCOORD0 + cvTextureOffset) * cfScaleUVs, with
+ * TEXCOORD0 a SHORT2N).  It is a shared parameter whose default in every
+ * effect is 0, and in this runtime the game never sets it (no effect call
+ * names it, resolved or not), so every tyre and rim pixel read one texel:
+ * the tyres' texel was transparent and their alpha test discarded them all,
+ * and the rims came out a flat colour.  0 can never be meant (it collapses
+ * every coordinate to one point); with 1 the tyres and rims are textured as
+ * they should be.  Until the game-side path that should set it is found
+ * (webgpu-plan.md), a 0 is uploaded as 1.  PROSTREET_UVSCALE_FIX=0 turns
+ * this off. */
+static void uv_scale_standin(const FxConst *k, float *regs) {
+    static int on = -1;
+    if (on < 0) { const char *e = getenv("PROSTREET_UVSCALE_FIX"); on = !(e && *e == '0'); }
+    if (on && regs[0] == 0.0f && !strcmp(k->name, "cfScaleUVs")) regs[0] = 1.0f;
+}
+
 static void upload(CPU *c, Fx *fx, FxShader *sh) {
     if (!sh) return;
     for (int i = 0; i < sh->nconst; i++) {
@@ -800,6 +817,7 @@ static void upload(CPU *c, Fx *fx, FxShader *sh) {
         FxParam *p = &fx->params[k->param];
         if (k->regset == 2 && p->val && k->count && k->count <= 256) {
             param_regs(k, p, (float *)(g_mem + fx->scratch));
+            uv_scale_standin(k, (float *)(g_mem + fx->scratch));
             uint32_t a[3] = { k->reg, fx->scratch, k->count };
             sm(c, fx, sh->is_ps ? SM_PSF : SM_VSF, 3, a);
         } else if (k->regset == 3 && p->states) {

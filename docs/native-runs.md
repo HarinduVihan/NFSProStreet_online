@@ -73,7 +73,7 @@ The profile is then saved in `./savedata/NFS ProStreet/` (`ALIAS_PLAYER`, `CAREE
 
 ## Frames
 
-`PROSTREET_FRAMEDUMP=N` renders frame N with the software rasteriser (`lifter/runtime/swrast.c`) and writes each render target to `out/frame_N_rt*.ppm`. The last target is the composed frame. `_LOG=1` adds per-draw details. The rasteriser exists to check rendering offline; it is not a display.
+`PROSTREET_FRAMEDUMP=N` renders frame N with the software rasteriser (`lifter/runtime/swrast.c`) and writes each render target to `out/frame_N_rt*.ppm`. The last target is the composed frame. `_LOG=1` adds per-draw details: where each draw lands on the screen (its NDC bounding box), the size of its POSITION data, its triangles and the pixels it wrote, which finds a draw that is drawn but hidden. The rasteriser exists to check rendering offline; it is not a display.
 
 ## Audio module banks (AEMS)
 
@@ -105,6 +105,7 @@ A few rounds of run and lift cover what a script reaches; the Race Day script lo
 | `PROSTREET_WATCH_VAL=0xADDR` | report each change of a guest word |
 | `PROSTREET_TEXDUMP=N` | dump the textures effects bind in frame N |
 | `PROSTREET_COMTRACE=1` | trace COM calls |
+| `PROSTREET_UVSCALE_FIX=0` | no stand-in for the car effects' `cfScaleUVs` (0 hides the tyres and flattens the rims, `d3dx_effect.c`) |
 | `PROSTREET_GPUREC=out/x.gpurec` | write the GPU command stream to a file, for frames `PROSTREET_GPUREC_FRAMES=A-B` (`webgpu-plan.md`) |
 
 ## Known limits

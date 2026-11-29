@@ -70,11 +70,11 @@ Not replayed yet:
 - R32F and other 32-bit float formats (sampled as 16-bit), depth textures sampled as textures;
 - render-target reads by the game (`GetRenderTargetData`, `LockRect` on a target).
 
-Known: the cars' tyres are missing (the rims show). `swrast` misses them in the same frame too, so the cause is upstream of the renderers.
+Tyres: they were missing, and the rims came out as flat discs, in both renderers. The car effect's `cfScaleUVs` (the scale of its compressed texture coordinates) was 0, so every tyre pixel read one transparent texel and the alpha test discarded it. The game never sets that parameter in this runtime; `d3dx_effect.c` uploads a 0 as 1 until the game-side path that should set it is found (`PROSTREET_UVSCALE_FIX=0` turns that off).
 
 ## Next
 
-1. The missing tyres.
+1. Why the game never sets `cfScaleUVs` (the value probably comes per mesh from the car's geometry data).
 2. Fixed function, if a frame needs it.
 3. More frames checked against `swrast` with `gpurec-play.mjs`: menus, other events.
 4. The real page (`web/src/main.ts`) instead of the test page, with the keyboard, gamepads and the sound the test page already has.

@@ -588,9 +588,19 @@ static void draw(uint32_t type, uint32_t nprims, const uint8_t *ib, int ib32, in
         else triangle(&ps, &pm, &vy, &vt[0], &vt[i + 1], &vt[i + 2]);
     }
     if (getenv("PROSTREET_FRAMEDUMP_LOG")) {
-        fprintf(stderr, "swrast: draw %u: %s_%d_x + %s_%d_x, type %u, %u prims -> %u triangles, %u pixels; rt %08x vp %u,%u %ux%u; blend %u (%u,%u) ztest %u cull %u\n",
+        /* where the draw lands: the bounding box of its vertices in front of the eye, in NDC */
+        float bx0 = 9, bx1 = -9, by0 = 9, by1 = -9, bz0 = 9, bz1 = -9, rx0 = 1e30f, rx1 = -1e30f, ry0 = 1e30f, ry1 = -1e30f;
+        for (uint32_t i = 0; i < nv; i++) {             /* and the POSITION attribute as the vertices hold it */
+            rx0 = fminf(rx0, vt[i].raw[0]); rx1 = fmaxf(rx1, vt[i].raw[0]); ry0 = fminf(ry0, vt[i].raw[1]); ry1 = fmaxf(ry1, vt[i].raw[1]);
+        }
+        for (uint32_t i = 0; i < nv; i++) if (vt[i].pos[3] > 1e-6f) {
+            float x = vt[i].pos[0] / vt[i].pos[3], y = vt[i].pos[1] / vt[i].pos[3], z = vt[i].pos[2] / vt[i].pos[3];
+            bx0 = fminf(bx0, x); bx1 = fmaxf(bx1, x); by0 = fminf(by0, y); by1 = fmaxf(by1, y); bz0 = fminf(bz0, z); bz1 = fmaxf(bz1, z);
+        }
+        fprintf(stderr, "swrast: draw %u: %s_%d_x + %s_%d_x, type %u, %u prims -> %u triangles, %u pixels; rt %08x vp %u,%u %ux%u; blend %u (%u,%u) ztest %u cull %u; "
+                "ndc x %.3f..%.3f y %.3f..%.3f z %.4f..%.4f; position x %.4f..%.4f y %.4f..%.4f\n",
                 n_draws, "vs", vs.major, "ps", ps.major, type, nprims, n_tris - tr0, n_pixels - px0, cur_rt,
-                vp.x, vp.y, vp.w, vp.h, rs[27], rs[19], rs[20], rs[7], rs[22]);
+                vp.x, vp.y, vp.w, vp.h, rs[27], rs[19], rs[20], rs[7], rs[22], bx0, bx1, by0, by1, bz0, bz1, rx0, rx1, ry0, ry1);
         for (uint32_t i = 0; i < nv && i < 4; i++)
             fprintf(stderr, "    v%u pos %.3f %.3f %.3f %.3f  var0 %.3f %.3f %.3f %.3f  var2 %.3f %.3f %.3f %.3f\n", i,
                     vt[i].pos[0], vt[i].pos[1], vt[i].pos[2], vt[i].pos[3], vt[i].var[0][0], vt[i].var[0][1], vt[i].var[0][2], vt[i].var[0][3],
