@@ -25,13 +25,19 @@ if (shot) { q.set('canvas', '1'); if (!envs.some(e => e.startsWith('PROSTREET_LI
 // the page passes its keys to the game (hostcheck.html?canvas, platform_web.c plat_input_poll)
 const presses = (opt('--press', '') || '').split(',').filter(Boolean).map(x => { const [t, k] = x.split(':'); return { t: +t, k }; });
 if (presses.length) q.set('canvas', '1');
+// --gpu: draw with WebGPU instead (the GPU command stream, PROSTREET_GPU=1, hostcheck.html?gpu); --shot then saves
+// the back buffer the player read back
+const gpu = args.includes('--gpu');
+if (gpu) { q.set('gpu', 'offscreen');   // headless Chromium loses the device when a WebGPU canvas presents
+  q.delete('canvas'); envs.push('PROSTREET_GPU=1'); for (let i = envs.length - 1; i >= 0; i--) if (envs[i] === 'PROSTREET_LIVE=60' && shot) envs.splice(i, 1); }
 for (const e of envs) q.append('env', e);
 const url = `http://localhost:${port}/test/hostcheck.html?${q}`;
 
 // No engine flags: the game has to fit the stack a page gets (about 1 MB in a Chrome worker), as players' browsers give.
 // A browser profile kept between runs (--profile DIR), so the saves in the page's storage (OPFS) carry over to the
 // next run with --keep-save.
-const browser = await chromium.launchPersistentContext(opt('--profile', `${process.env.HOME}/.cache/prostreet-browser`));
+const browser = await chromium.launchPersistentContext(opt('--profile', `${process.env.HOME}/.cache/prostreet-browser`),
+  { args: gpu ? ['--enable-unsafe-webgpu'] : [] });
 const page = browser.pages()[0] ?? await browser.newPage();
 const t0 = Date.now();
 const stamp = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6);
@@ -49,7 +55,11 @@ if (shot) {
     const file = shot.replace(/(\.\w+)?$/, m => `_${n}s${m || '.png'}`);
     try {
       const frames = await page.evaluate(() => globalThis.prostreetFrames ?? 0);
-      if (frames) { await page.locator('#frame').screenshot({ path: file }); console.log(`${stamp()} [shot] ${file} (${frames} frames drawn)`); }
+      if (frames && gpu) {
+        const url = await page.evaluate(() => globalThis.prostreetShot?.());
+        const st = await page.evaluate(() => JSON.stringify(globalThis.prostreetGpu ?? {}));
+        if (url) { (await import('node:fs')).writeFileSync(file, Buffer.from(url.split(',')[1], 'base64')); console.log(`${stamp()} [shot] ${file} ${st}`); }
+      } else if (frames) { await page.locator('#frame').screenshot({ path: file }); console.log(`${stamp()} [shot] ${file} (${frames} frames drawn)`); }
       else console.log(`${stamp()} [shot] no frame drawn yet`);
     } catch (e) { console.log(`${stamp()} [shot] ${e.message}`); }
   }, every * 1000);

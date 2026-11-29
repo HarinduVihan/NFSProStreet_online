@@ -2094,7 +2094,9 @@ class Lifter:
                         # `push A; jmp B`: a call to B written as a jump, continuing at A
                         a_=ins[k-1].operands[0].imm & 0xffffffff
                         body.append(f"    dispatch_indirect(c, 0x{o0.imm & 0xffffffff:x}u);")
-                        body.append(f"    if (c->eip == 0x{a_:x}u) dispatch_indirect(c, 0x{a_:x}u);")
+                        # a call in tail position, as PUSHRET above (PUSHRET_CONT, cpu.h): 0x1a1594e
+                        # drains a queue this way, one more nesting per entry, as deep as the queue
+                        body.append(f"    if (c->eip == 0x{a_:x}u) PUSHRET_CONT(c, 0x{a_:x}u);")
                         body.append("    return;")
                         continue
                     if (os.environ.get('PUSHRET','0')=='1' and o0.type==X86_OP_MEM and o0.size==4
@@ -2107,7 +2109,7 @@ class Lifter:
                         # the continuation the rest of the caller never runs.
                         a_=ins[k-1].operands[0].imm & 0xffffffff
                         body.append(f"    dispatch_indirect(c, MR32(0x{o0.mem.disp & 0xffffffff:x}u));")
-                        body.append(f"    if (c->eip == 0x{a_:x}u) dispatch_indirect(c, 0x{a_:x}u);")
+                        body.append(f"    if (c->eip == 0x{a_:x}u) PUSHRET_CONT(c, 0x{a_:x}u);")
                         body.append("    return;")
                         continue
                     if o0.type==X86_OP_IMM and self.in_text(o0.imm):

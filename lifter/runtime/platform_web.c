@@ -117,3 +117,7 @@ void plat_audio_play(uint32_t buf, int playing) { (void)buf; (void)playing; }
 void plat_audio_unlock(uint32_t buf, uint32_t offset, const uint8_t *data, uint32_t n) {
     (void)buf; (void)offset; (void)data; (void)n;
 }
+
+/* The GPU command stream (gpu_rec.h): the page replays it with WebGPU. */
+#include "gpu_rec.h"
+void plat_gpu_ring(void *ctl, uint32_t size) { host_register(GR_KIND, ctl, (int)size); }

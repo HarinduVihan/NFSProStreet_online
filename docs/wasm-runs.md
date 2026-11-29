@@ -40,8 +40,19 @@ The page preopens the game folder as `.` and the saves as `/savedata`, which the
 | `--keep-save` | keep the saves of the last run (otherwise each run starts without a profile) |
 | `--seed` | start from the server's copy of `savedata.base`, as the native runs restore it |
 | `--shot out.png --every 30` | turn on `PROSTREET_LIVE=60` and save a picture of the page's canvas every 30 s |
+| `--gpu` | draw with WebGPU instead ([below](#webgpu)); with `--shot`, the pictures are the back buffer read back |
 
-`PROSTREET_LIVE=N` draws every Nth frame with the software renderer (`swrast.c`) and hands it to the page, which draws it on a canvas. It's slow, but it's a picture of the running game until the WebGPU renderer is in.
+`PROSTREET_LIVE=N` draws every Nth frame with the software renderer (`swrast.c`) and hands it to the page, which draws it on a canvas. It's slow, but it shows the running game with no GPU at all.
+
+### WebGPU
+
+With `PROSTREET_GPU=1` the runtime writes the GPU command stream ([`webgpu-plan.md`](webgpu-plan.md)) to a ring the page replays with WebGPU (`hostcheck.html?gpu`, `web/src/psgpu/player.ts`). To watch it in a desktop Chrome, open the page the runner prints with `gpu=1` instead of `gpu=offscreen`:
+
+```
+http://localhost:8080/test/hostcheck.html?wasm=/prostreet.wasm&pages=40960&pool=32&preopen=.&savepreopen=/savedata&save=prostreet-test&seed=1&fresh=1&gpu=1&arg=artifacts/nfs.exe.unpacked&env=PROSTREET_GPU=1
+```
+
+The keyboard reaches the game on that page (Enter, arrows, Esc). Headless Chromium can run WebGPU (SwiftShader, `--enable-unsafe-webgpu`) but loses the device as soon as a WebGPU canvas presents, so `--gpu` uses `gpu=offscreen`: the frames are drawn but not shown, and `--shot` reads the back buffer back.
 
 ## Checked
 
@@ -53,11 +64,13 @@ The page preopens the game folder as `.` and the saves as `/savedata`, which the
 | Title screen, main menu | drawn on the canvas (`PROSTREET_LIVE`), menus included | `PROSTREET_FRAMEDUMP` |
 | Race Day race driven by the AI (`ai` step, PR #29), from `--seed` | race ended at frame 18959; result, rewards, back to the hub; the race drawn on the canvas | race ended at frame 18994 |
 
+| WebGPU (`--gpu`, from `--seed`) | the intro movie, the title screen, the main menu and a Race Day race drawn by WebGPU, no WebGPU errors; about 20 fps on SwiftShader | |
+
 ## What the wasm build needed
 
 - **Short reads:** WASI runtimes return short reads for large requests. `ReadFile`/`WriteFile` now loop until the count or the end of the file.
 - **Non-UTF-8 names:** a directory holding a non-UTF-8 name can't be listed under WASI (EILSEQ). The case-insensitive path lookup then tries upper case, lower case and capitalized spellings.
-- **Stack depth:** a page can't size the engine stack, about 1 MB in a Chrome worker. SecuROM's obfuscated calls (`push A; push B; ret`) in a loop nested host frames: the loop at `0x52bbd0` runs 9500 times. In wasm their continuation is now a real tail call (`PUSHRET_CONT`, `cpu.h`).
+- **Stack depth:** a page can't size the engine stack, about 1 MB in a Chrome worker. SecuROM's obfuscated calls (`push A; push B; ret`) in a loop nested host frames: the loop at `0x52bbd0` runs 9500 times. In wasm their continuation is now a real tail call (`PUSHRET_CONT`, `cpu.h`). The `push A; jmp B` form is a tail call too: `0x1a1594e` drains a queue that way, nesting once per entry, so the slower the frame the deeper it went (it overflowed on the way into a race under WebGPU).
 - **Host thread stacks:** in wasm these are only the C shadow stack, so they're 16 MB for the main thread and 4 MB for the others (`rt.h`), not native's 1 GB and 64 MB.
 - **`_endthreadex`:** it jumps back to the thread entry, since wasi has no `pthread_exit`.
 - **Process id:** `plat_process_id` replaces `getpid`.
@@ -65,7 +78,6 @@ The page preopens the game folder as `.` and the saves as `/savedata`, which the
 
 ## Not done
 
-- WebGPU behind the D3D9 calls: [`webgpu-plan.md`](webgpu-plan.md).
-- Keyboard input from the page (`plat_input_poll`).
+- The rest of WebGPU: [`webgpu-plan.md`](webgpu-plan.md) lists what the player doesn't replay yet.
 - Web Audio (`plat_audio_*`).
 - The real page (`web/src/main.ts`) instead of the test page.

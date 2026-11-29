@@ -80,9 +80,45 @@ if (q.has('canvas')) {
     requestAnimationFrame(draw);
   });
 }
+// ?gpu: replay the GPU command stream the module registers as kind 10 (lifter/runtime/gpu_rec.h, with
+// PROSTREET_GPU=1) with WebGPU on the canvas (src/psgpu/player.ts).  globalThis.prostreetShot() gives the back
+// buffer as a PNG data URL, globalThis.prostreetGpu the player's counters.  ?gpu=offscreen draws without showing the
+// frames: headless Chromium loses the device when a WebGPU canvas presents (browser-prostreet.mjs --gpu uses it).
+if (q.has('gpu')) {
+  const cv = document.createElement('canvas'); cv.id = 'frame'; cv.width = 1280; cv.height = 720; document.body.prepend(cv);
+  const adapter = await navigator.gpu?.requestAdapter();
+  if (!adapter) log('[gpu] no WebGPU adapter');
+  else {
+    const dev = await adapter.requestDevice({ requiredFeatures: adapter.features.has('texture-compression-bc') ? ['texture-compression-bc'] : [] });
+    (globalThis as any).prostreetGpuRefs = { adapter, dev };      // held: Chrome drops a device whose adapter is collected
+    const format = navigator.gpu.getPreferredCanvasFormat();
+    const ctx = q.get('gpu') === 'offscreen' ? null : cv.getContext('webgpu')!;
+    ctx?.configure({ device: dev, format, alphaMode: 'opaque' });
+    const { Player } = await import('../psgpu/player');
+    void p.registered(10).then(({ ptr }) => {
+      const pl = new Player(dev, ctx, format, p.memory, ptr, log);
+      (globalThis as any).prostreetGpu = pl.stats;
+      (globalThis as any).prostreetShot = async () => {
+        const r = await pl.readBack();
+        if (!r) return null;
+        const oc = new OffscreenCanvas(r.w, r.h);
+        oc.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(r.px), r.w, r.h), 0, 0);
+        const b = await oc.convertToBlob({ type: 'image/png' });
+        return await new Promise<string>(res => { const fr = new FileReader(); fr.onload = () => res(fr.result as string); fr.readAsDataURL(b); });
+      };
+      let lastLog = performance.now();
+      const tick = () => {
+        pl.pump(); (globalThis as any).prostreetFrames = pl.stats.frames;
+        if (performance.now() - lastLog > 30000) { lastLog = performance.now(); log(`[gpu] ${JSON.stringify({ ...pl.stats, notes: pl.stats.notes.length })}`); }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+}
 // ... and the keyboard and mouse buttons into the block the module registers as kind 9 (platform_web.c
 // plat_input_poll): 256 DirectInput scan codes, then 8 mouse buttons, 0x80 while held
-if (q.has('canvas')) {
+if (q.has('canvas') || q.has('gpu')) {
   const DIK: Record<string, number> = {
     Escape: 1, Digit1: 2, Digit2: 3, Digit3: 4, Digit4: 5, Digit5: 6, Digit6: 7, Digit7: 8, Digit8: 9, Digit9: 10, Digit0: 11,
     Minus: 12, Equal: 13, Backspace: 14, Tab: 15, KeyQ: 16, KeyW: 17, KeyE: 18, KeyR: 19, KeyT: 20, KeyY: 21, KeyU: 22,
@@ -97,12 +133,12 @@ if (q.has('canvas')) {
   void p.registered(9).then(({ ptr }) => {
     const keys = new Uint8Array(p.memory.buffer, ptr, 264);
     const set = (i: number, down: boolean) => Atomics.store(keys, i, down ? 0x80 : 0);
-    addEventListener('keydown', e => { const k = DIK[e.code]; if (k) { set(k, true); e.preventDefault(); } });
-    addEventListener('keyup', e => { const k = DIK[e.code]; if (k) { set(k, false); e.preventDefault(); } });
+    addEventListener('keydown', (e: KeyboardEvent) => { const k = DIK[e.code]; if (k) { set(k, true); e.preventDefault(); } });
+    addEventListener('keyup', (e: KeyboardEvent) => { const k = DIK[e.code]; if (k) { set(k, false); e.preventDefault(); } });
     addEventListener('blur', () => keys.fill(0));
     const cv = document.getElementById('frame');
-    cv?.addEventListener('mousedown', e => set(256 + Math.min(e.button, 7), true));
-    addEventListener('mouseup', e => set(256 + Math.min(e.button, 7), false));
+    cv?.addEventListener('mousedown', (e: MouseEvent) => set(256 + Math.min(e.button, 7), true));
+    addEventListener('mouseup', (e: MouseEvent) => set(256 + Math.min(e.button, 7), false));
     log('[input] keyboard and mouse buttons go to the game');
   });
 }
