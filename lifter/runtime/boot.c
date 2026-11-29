@@ -179,12 +179,16 @@ static int pe_find_section(const char *path, const char *name, uint32_t *va, uin
     return -1;
 }
 
-/* Map the .rsrc section of `path` if the guest has nothing there yet.
+/* Map the .rsrc (or SecuROM .HEAVEN) section of `path` if the guest has nothing there yet.
  * Returns 0 when copied, 1 when the guest already has it, -1 otherwise. */
 static int map_rsrc_from(const char *path) {
     uint32_t va, raw, rsz;
-    if (pe_find_section(path, ".rsrc", &va, &raw, &rsz) || rsz > 0x4000000u) return -1;
-    if (!rsz || (uint64_t)va + rsz > 0x100000000ull) return -1;
+    const char *sec_name = ".rsrc";
+    if (pe_find_section(path, ".rsrc", &va, &raw, &rsz)) {
+        if (pe_find_section(path, ".HEAVEN", &va, &raw, &rsz)) return -1;
+        sec_name = ".HEAVEN";
+    }
+    if (!rsz || rsz > 0x4000000u || (uint64_t)va + rsz > 0x100000000ull) return -1;
     mem_commit(va, rsz);
     for (uint32_t k = 0; k < 64 && k < rsz; k++)
         if (g_mem[va + k]) return 1;                     /* already there */
@@ -198,9 +202,24 @@ static int map_rsrc_from(const char *path) {
         ok = 0;
         for (uint32_t k = 0; k < 64 && k < rsz && !ok; k++) ok = buf[k] != 0;
     }
-    if (ok) memcpy(g_mem + va, buf, rsz);
+    if (ok) {
+        memcpy(g_mem + va, buf, rsz);
+        /* If the active PE header has no resource directory (e.g. SecuROM .HEAVEN),
+         * set the DataDirectory[RESOURCE] entry so find_rcdata can locate it. */
+        uint32_t base = 0x00400000u;
+        if (mem_is_committed(base + 0x3c)) {
+            uint32_t peoff = MR32(base + 0x3c);
+            if (peoff < 0x1000 && mem_is_committed(base + peoff + 24 + 0x78 + 16)) {
+                uint32_t dir_res = base + peoff + 24 + 0x78 + 8 * 2;
+                if (!MR32(dir_res)) {
+                    *(uint32_t *)(g_mem + dir_res) = va - base;
+                    *(uint32_t *)(g_mem + dir_res + 4) = rsz;
+                }
+            }
+        }
+        fprintf(stderr, "boot: %s (%u bytes at %08x) taken from %s\n", sec_name, rsz, va, path);
+    }
     free(buf);
-    if (ok) fprintf(stderr, "boot: .rsrc (%u bytes at %08x) taken from %s\n", rsz, va, path);
     return ok ? 0 : -1;
 }
 
