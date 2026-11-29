@@ -3,7 +3,7 @@
 // web/tools/serve-prostreet.mjs serving it, and print the page's console: the runtime's log, as
 // scripts/run_wasm.sh prints it under wasmtime.
 //
-//   node web/tools/browser-prostreet.mjs [--port 8080] [--secs 300] [--pages 40960] [--keep-save] [--env PROSTREET_X=Y ...]
+//   node web/tools/browser-prostreet.mjs [--port 8080] [--secs 300] [--pages 40960] [--keep-save | --seed] [--env PROSTREET_X=Y ...]
 //
 // Needs Playwright's Chromium (npx playwright install chromium).
 import { chromium } from 'playwright';
@@ -15,6 +15,7 @@ const port = +opt('--port', 8080), secs = +opt('--secs', 300);
 const q = new URLSearchParams({ wasm: '/prostreet.wasm', pages: opt('--pages', '40960'), pool: opt('--pool', '32'),
   preopen: '.', savepreopen: '/savedata', save: 'prostreet-test' });
 if (!args.includes('--keep-save')) q.set('fresh', '1');   // a new profile each run unless --keep-save
+if (args.includes('--seed')) { q.set('fresh', '1'); q.set('seed', '1'); }   // ... or the server's savedata.base
 q.append('arg', 'artifacts/nfs.exe.unpacked');
 // --shot FILE: show the software-drawn frames on the page's canvas (PROSTREET_LIVE, every 60 frames unless given)
 // and save a picture of it every --every seconds (FILE gets the time in seconds before its extension)

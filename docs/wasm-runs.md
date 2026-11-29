@@ -38,6 +38,7 @@ The page preopens the game folder as `.` and the saves as `/savedata`, which the
 |---|---|
 | `--env PROSTREET_X=Y` | a switch for the runtime, as natively |
 | `--keep-save` | keep the saves of the last run (otherwise each run starts without a profile) |
+| `--seed` | start from the server's copy of `savedata.base`, as the native runs restore it |
 | `--shot out.png --every 30` | turn on `PROSTREET_LIVE=60` and save a picture of the page's canvas every 30 s |
 
 `PROSTREET_LIVE=N` draws every Nth frame with the software renderer (`swrast.c`) and hands it to the page, which draws it on a canvas. It's slow, but it's a picture of the running game until the WebGPU renderer is in.
@@ -50,6 +51,7 @@ The page preopens the game folder as `.` and the saves as `/savedata`, which the
 | Saved profile, `frames=5700,key=28,tap=28:FeMainMenu.fng` | frame 5842 | frame 5842 |
 | Speed with no software frames | ~59 fps (paced at 60) | 60 |
 | Title screen | drawn on the canvas (`PROSTREET_LIVE`) | `PROSTREET_FRAMEDUMP=6700` |
+| Race Day race driven by the AI (`ai` step, PR #29), from `--seed` | race ended at frame 18959; result, rewards, back to the hub; the race drawn on the canvas | race ended at frame 18994 |
 
 ## What the wasm build needed
 
@@ -63,7 +65,7 @@ The page preopens the game folder as `.` and the saves as `/savedata`, which the
 
 ## Not done
 
-- WebGPU behind the D3D9 calls, using the existing renderer in `web/src/gpu` and the shader translation.
+- WebGPU behind the D3D9 calls: [`webgpu-plan.md`](webgpu-plan.md).
 - Keyboard input from the page (`plat_input_poll`).
 - Web Audio (`plat_audio_*`).
 - The real page (`web/src/main.ts`) instead of the test page.

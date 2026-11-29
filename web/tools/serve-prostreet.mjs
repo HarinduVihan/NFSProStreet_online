@@ -10,6 +10,7 @@
 //   /data-manifest              the files under game/ and artifacts/nfs.exe.unpacked: {files:[{p,s,m}], blocks}
 //   /data/<path>?b=I&n=N        1 MiB blocks I .. I+N-1 of a listed file (a 200 of exactly those bytes)
 //   /data/<path>                a listed file, with Range
+//   /seed-manifest, /seed/<p>   the files of savedata.base, a saved profile (hostcheck.html?seed)
 //   anything else               web/dist-dev, then web/dist
 // Every answer carries COOP/COEP, which shared memory (the guest's threads) needs.
 import http from 'node:http';
@@ -42,6 +43,12 @@ const files = [];
 for (const top of ['game', 'artifacts/nfs.exe.unpacked']) walk(top, files);
 if (files.some(f => f.p === 'artifacts/nfs.exe.unpacked')) files.unshift({ p: 'artifacts', d: 1 });
 const listed = new Map(files.filter(f => !f.d).map(f => [f.p, f]));
+// /seed-manifest, /seed/<path>: a saved profile (savedata.base, as the native runs restore it) that the test page
+// copies into the browser's save folder before the game starts (hostcheck.html?seed)
+const seedFiles = [];
+walk('savedata.base', seedFiles);
+const seeds = new Map(seedFiles.filter(f => !f.d).map(f => [f.p.slice('savedata.base/'.length), f]));
+const seedManifest = JSON.stringify([...seeds.keys()]);
 const manifest = JSON.stringify({ files, blocks: { url: '/data/', size: BLOCK, max: 1 } });
 console.log(`serving ${listed.size} game files from ${ROOT} on http://localhost:${PORT}/`);
 
@@ -64,6 +71,11 @@ http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const p = decodeURIComponent(u.pathname);
   if (p === '/prostreet.wasm') return sendFile(req, res, path.join(ROOT, 'out/wasm/prostreet.wasm'), 'application/wasm');
+  if (p === '/seed-manifest') { head(res, 200, 'application/json', Buffer.byteLength(seedManifest)); return res.end(seedManifest); }
+  if (p.startsWith('/seed/')) {
+    const f = seeds.get(p.slice(6));
+    return f ? sendFile(req, res, path.join(ROOT, f.p), 'application/octet-stream') : fail(res, 404);
+  }
   if (p === '/data-manifest') { head(res, 200, 'application/json', Buffer.byteLength(manifest)); return res.end(manifest); }
   if (p.startsWith('/data/')) {
     const f = listed.get(p.slice(6));

@@ -14,6 +14,21 @@ if (q.has('fresh')) {
   const root = await navigator.storage.getDirectory();
   for await (const [name] of root.entries()) if (name === (q.get('save') ?? 'save-test')) await root.removeEntry(name, { recursive: true });
 }
+// ?seed: the server's saved profile (/seed-manifest, serve-prostreet.mjs) copied into the save folder, as the native
+// runs restore savedata.base before each run
+if (q.has('seed')) {
+  const names = await (await fetch('/seed-manifest', { cache: 'no-store' })).json() as string[];
+  let dir0 = await (await navigator.storage.getDirectory()).getDirectoryHandle(q.get('save') ?? 'save-test', { create: true });
+  for (const name of names) {
+    const parts = name.split('/');
+    let d = dir0;
+    for (const part of parts.slice(0, -1)) d = await d.getDirectoryHandle(part, { create: true });
+    const w = await (await d.getFileHandle(parts[parts.length - 1], { create: true })).createWritable();
+    await w.write(await (await fetch('/seed/' + name.split('/').map(encodeURIComponent).join('/'), { cache: 'no-store' })).arrayBuffer());
+    await w.close();
+  }
+  log(`[seed] ${names.length} files of the saved profile copied in`);
+}
 // ?reg=/tests/web/seed/x.txt: registry seed, copied in as /save/registry.txt
 async function preload(url: string, name: string) {
   const txt = await (await fetch(url, { cache: 'no-store' })).text();
