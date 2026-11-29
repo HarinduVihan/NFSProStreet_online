@@ -1316,14 +1316,20 @@ static int foreign_code_call(CPU *c, uint32_t addr) {
     extern int gh_in_use(uint32_t a);
     static int mode = -1;
     if (mode < 0) { const char *e = getenv("PROSTREET_FOREIGN"); mode = !(e && !strcmp(e, "stop")); }
+    /* an AEMS bank pinned by aems.c and lifted by scripts/lift_aems.sh */
+    { extern void (*aems_lookup(uint32_t a))(CPU *);
+      void (*fn)(CPU *) = aems_lookup(addr);
+      if (fn) { g_stat_indirect_ok++; fn(c); return 1; } }
     if (!mode) return 0;
     uint32_t ret = mem_is_committed(c->esp) ? MR32(c->esp) : 0;
+    int pinned = addr >= 0x6c000000u && addr < 0x6ff00000u && mem_is_committed(addr);   /* aems.c: AEMS_BASE..AEMS_END */
+    if (pinned) { extern void aems_note_miss(uint32_t a); aems_note_miss(addr); }
     /* EA's audio engine (code 0x008a0000-0x00920000) also calls the skipped
      * modules' entries from its voice tables (sub_008b2cb0); with no module
      * code those entries are garbage.  Skip such a call too: it only touches
      * sound, and anything else still stops below. */
     int audio = ret >= 0x008a0000u && ret < 0x00920000u && !mem_is_committed(addr);
-    if (!audio && (!gh_in_use(addr) || !mem_is_committed(addr))) return 0;
+    if (!audio && !pinned && (!gh_in_use(addr) || !mem_is_committed(addr))) return 0;
     /* The callee's convention is unknown: the return is taken as cdecl (the
      * caller pops any arguments), which is what the module entry points
      * reached so far use. */
@@ -1337,7 +1343,7 @@ static int foreign_code_call(CPU *c, uint32_t addr) {
     if (i == nseen && nseen < MAXT) {
         seen[nseen++] = addr;
         fprintf(stderr, "foreign code: call to %s at %#x from %#x skipped (eax=0); %u targets, %lu calls so far\n",
-                audio ? "an unbuilt audio module entry" : "heap code", addr, ret, nseen, calls);
+                audio ? "an unbuilt audio module entry" : pinned ? "an unlifted AEMS bank" : "heap code", addr, ret, nseen, calls);
     }
     pthread_mutex_unlock(&mtx);
     c->eax = 0;
@@ -1412,7 +1418,80 @@ void rt_watch_check(CPU *c, const char *what, uint32_t detail) {
 }
 
 static int foreign_code_call(CPU *c, uint32_t addr);
+/* PROSTREET_CANARY=ADDR:VALUE (debugging): once the guest word at ADDR
+ * holds VALUE, every dispatch checks it, and the first time it differs the
+ * last dispatch targets of this thread are reported: the writer ran between
+ * the last two. */
+static void canary_check(CPU *c, uint32_t addr) {
+    enum { NT = 16, NL = 16 };
+    static int on = -1; static uint32_t ca, cv; static int armed, fired;
+    static uint32_t ring[NT][NL], ring_esp[NT]; static unsigned ring_n[NT], nthreads;
+    static __thread int slot = -1;
+    if (on < 0) {
+        const char *e = getenv("PROSTREET_CANARY"); char *p;
+        on = 0;
+        if (e) { ca = (uint32_t)strtoul(e, &p, 16); if (*p == ':') { cv = (uint32_t)strtoul(p + 1, NULL, 16); on = 1; } }
+    }
+    if (!on || fired) return;
+    if (slot < 0) slot = (int)__atomic_fetch_add(&nthreads, 1, __ATOMIC_RELAXED);
+    if (slot < NT) { ring[slot][ring_n[slot]++ % NL] = addr; ring_esp[slot] = c->esp; }
+    if (!mem_is_committed(ca)) return;
+    uint32_t v = MR32(ca);
+    if (!armed) { armed = v == cv; return; }
+    if (v == cv || __atomic_exchange_n(&fired, 1, __ATOMIC_RELAXED)) return;
+    fprintf(stderr, "\n[canary] [%08x] %08x -> %08x, seen by the thread with esp %08x; last dispatches per thread, oldest first:\n",
+            ca, cv, v, c->esp);
+    for (unsigned t = 0; t < nthreads && t < NT; t++) {
+        fprintf(stderr, "    esp %08x:", ring_esp[t]);
+        for (unsigned k = 0; k < NL; k++) fprintf(stderr, " %08x", ring[t][(ring_n[t] + k) % NL]);
+        fprintf(stderr, "\n");
+    }
+}
+
+#ifndef __wasm__
+/* Objects built with -DPROSTREET_MEMCHK route every guest access here (see
+ * cpu.h).  With PROSTREET_MEMCHK_WATCH=ADDR, a change of the word at ADDR
+ * right after this thread's previous access touched it names that access's
+ * lifted function as the writer; a change made by code built without the
+ * check is reported at the next checked access, with the code addresses on
+ * that thread's guest stack (the first 20 changes are reported). */
+uint8_t *guest_memchk(uint32_t a, unsigned n, const char *fn) {
+    static int on = -1; static uint32_t wa, lastv; static unsigned nrep;
+    static __thread const char *pfn; static __thread uint32_t pa, pn;
+    if (on < 0) { const char *e = getenv("PROSTREET_MEMCHK_WATCH"); wa = e ? (uint32_t)strtoul(e, NULL, 16) : 0; on = wa != 0; if (on) lastv = *(uint32_t *)(g_mem + wa); }
+    if (on) {
+        uint32_t v = *(uint32_t *)(g_mem + wa);
+        if (v != lastv) {
+            if (pfn && pa < wa + 4 && pa + pn > wa && nrep < 20) {
+                nrep++;
+                fprintf(stderr, "[memchk] [%08x] %08x -> %08x written by %s (access %08x, %u bytes)", wa, lastv, v, pfn, pa, pn);
+                extern __thread CPU *g_cur_cpu;
+                CPU *cc = g_cur_cpu;
+                if (cc && mem_is_committed(cc->ebp + 0x10))
+                    fprintf(stderr, " ebp=%08x args %08x %08x esp=%08x", cc->ebp, *(uint32_t *)(g_mem + cc->ebp + 8),
+                            *(uint32_t *)(g_mem + cc->ebp + 12), cc->esp);
+                fprintf(stderr, "\n");
+            } else if (nrep < 20) {
+                nrep++;
+                fprintf(stderr, "[memchk] [%08x] %08x -> %08x by unchecked code (next checked access: %s %08x), stack:", wa, lastv, v, fn, a);
+                extern __thread CPU *g_cur_cpu;
+                CPU *cc = g_cur_cpu;
+                for (unsigned k = 0, m = 0; cc && k < 0x400 && m < 16 && mem_is_committed(cc->esp + k); k += 4) {
+                    uint32_t w = *(uint32_t *)(g_mem + cc->esp + k);
+                    if (w >= 0x00401000u && w < 0x00a00000u) { fprintf(stderr, " %08x", w); m++; }
+                }
+                fprintf(stderr, "\n");
+            }
+            lastv = v;
+        }
+    }
+    pfn = fn; pa = a; pn = n;
+    return g_mem + a;
+}
+#endif
+
 void dispatch_indirect(CPU *c, uint32_t addr) {
+    canary_check(c, addr);
     rt_watch_check(c, "dispatch of", addr);
     static int s_main_entry_logged = 0;
     if (!s_main_entry_logged && (addr == 0x016beea2u || addr == 0x004afee0u)) {
