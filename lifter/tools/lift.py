@@ -2171,16 +2171,20 @@ class Lifter:
                 self.cur_fmask = self.fafter.get(i.address, F_ALL)
                 try:
                     lines = self.insn(i, targets)
-                    # SecuROM's obfuscated calls (PUSHRET) continue at A after the target
-                    # returns.  Where A is a block of this function (the call sits in a
-                    # loop: 0x52bbd0 runs one 9500 times), jump there instead of calling
-                    # A's own function: each call nested two host frames per iteration,
-                    # about 19,000 deep, which overflows a browser's ~1 MB wasm stack.
-                    # Same effect: this function's ret returns to the caller, as A's did.
+                    # SecuROM's obfuscated calls (PUSHRET) continue at A, A's own function,
+                    # after the target returns: a call in tail position.  In a loop (0x52bbd0
+                    # runs one 9500 times) each pass nested two more host frames, ~19,000
+                    # deep, past a browser's ~1 MB wasm stack.  PUSHRET_CONT (cpu.h) makes
+                    # it a real tail call where the compiler can (clang's musttail).  (A
+                    # goto to A's block in this function is not the same: registers and
+                    # flags kept in this function's locals are stale after the call.)
                     for k_, l_ in enumerate(lines):
                         m_ = _PUSHRET_CONT.fullmatch(l_)
-                        if m_ and int(m_.group(1), 16) in lbl:
-                            lines[k_] = f"if (c->eip == 0x{m_.group(1)}u) goto L_{int(m_.group(1), 16):08x};"
+                        if m_ and k_ + 1 < len(lines) and lines[k_ + 1] == "return;" and self.in_text(int(m_.group(1), 16)):
+                            # (no new target: making A an entry would change how the functions
+                            # around it are split, and the native run then failed after car select)
+                            a_ = int(m_.group(1), 16)
+                            lines[k_] = f"if (c->eip == 0x{a_:x}u) PUSHRET_CONT(c, 0x{a_:x}u);"
                     # LOCK-prefixed read-modify-write (and xchg with memory, which is
                     # locked implicitly): the guest's interlocked refcounts and
                     # spinlocks run on several host threads, so the sequence must not
