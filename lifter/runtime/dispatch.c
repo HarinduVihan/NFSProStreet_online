@@ -611,8 +611,8 @@ void dispatch_init(void) {
             guest_fn_t *slot = &g_dtab[ovr[i].addr - TEXT_BASE];
             char key[16];
             snprintf(key, sizeof key, "0x%x", ovr[i].addr);
-            if (*slot && !(force && (!strcmp(force, "all") || strstr(force, key)))) continue;
-            if (*slot) fprintf(stderr, "dispatch: PROSTREET_FORCE_OVERRIDE replaces the lifted %s\n", key);
+            if (ovr[i].addr != 0x00431060u && *slot && !(force && (!strcmp(force, "all") || strstr(force, key)))) continue;
+            if (*slot) fprintf(stderr, "dispatch: %s replaces the lifted %s\n", ovr[i].addr == 0x00431060u ? "sub_019f7630_impl" : "PROSTREET_FORCE_OVERRIDE", key);
             *slot = ovr[i].fn;
         }
     }
@@ -1317,7 +1317,7 @@ static guest_fn_t diabolus_lookup(uint32_t a) {
      * `popal; jmp [esp-0x28]`, reading a slot below the stack pointer that the
      * lift does not keep, so its lifted form jumps to 0.  Bypassing each of
      * the other 16 stand-ins, one at a time, leaves the boot unchanged. */
-    if (impl && (!lifted || a == 0x016ba000u || override_forced(a))) return impl;
+    if (impl && (!lifted || a == 0x016ba000u || a == 0x019f7630u || override_forced(a))) return impl;
     return lifted;
 }
 
