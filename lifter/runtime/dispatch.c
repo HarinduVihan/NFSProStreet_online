@@ -254,6 +254,27 @@ static void sub_0042857c_impl(CPU *restrict c) {
     POP32(c->eip);
 }
 
+static void sub_00428550_impl(CPU *restrict c) {
+    uint32_t eax = MR32(c->esp + 0x10u);
+    uint32_t edx = MR32(c->esp + 0x4u);
+    uint32_t ecx = MR32(c->esp + 0xcu);
+    PUSH32(c->edi);
+    c->edi = MR32(c->esp + 0xcu); /* arg1 (count) */
+    PUSH32(eax);                  /* arg3 */
+    edx = (edx + 3) & ~3u;        /* aligned item size */
+    PUSH32(ecx);                  /* arg2 */
+    PUSH32(edx);                  /* aligned item size */
+    PUSH32(0x42857cu);
+
+    /* Call sub_01a01120 via indirect dispatch */
+    dispatch_indirect(c, MR32(0x19ecc04u));
+
+    /* Follow the continuation 0x42857c back to the caller of sub_00428550 */
+    while (c->eip == 0x0042857cu) {
+        sub_0042857c_impl(c);
+    }
+}
+
 static void sub_01a01120_impl(CPU *restrict c) {
     PUSH32(c->ecx);
     PUSH32(c->ebx);
@@ -371,7 +392,6 @@ static void sub_01a0114c_impl(CPU *restrict c) {
 
 static void sub_019f7630_impl(CPU *restrict c) {
     uint32_t esi = c->ecx;
-    fprintf(stderr, ">>> sub_019f7630_impl: ecx=%08x\n", esi);
     if (esi && mem_is_committed(esi)) {
         memset(g_mem + esi, 0, 0x20);
         MR8(esi + 0x24) = 1;
@@ -594,6 +614,7 @@ void dispatch_init(void) {
         const char *force = getenv("PROSTREET_FORCE_OVERRIDE");
         static const struct { uint32_t addr; guest_fn_t fn; } ovr[] = {
             { 0x004040f0, sub_004040f0 },
+            { 0x00428550, sub_00428550_impl },
             { 0x0042857c, sub_0042857c_impl },
             { 0x00431060, sub_019f7630_impl },
             { 0x0044bfd0, sub_0044bfd0 },
@@ -611,8 +632,9 @@ void dispatch_init(void) {
             guest_fn_t *slot = &g_dtab[ovr[i].addr - TEXT_BASE];
             char key[16];
             snprintf(key, sizeof key, "0x%x", ovr[i].addr);
-            if (ovr[i].addr != 0x00431060u && *slot && !(force && (!strcmp(force, "all") || strstr(force, key)))) continue;
-            if (*slot) fprintf(stderr, "dispatch: %s replaces the lifted %s\n", ovr[i].addr == 0x00431060u ? "sub_019f7630_impl" : "PROSTREET_FORCE_OVERRIDE", key);
+            int force_inst = (ovr[i].addr == 0x00431060u || ovr[i].addr == 0x00428550u);
+            if (!force_inst && *slot && !(force && (!strcmp(force, "all") || strstr(force, key)))) continue;
+            if (*slot) fprintf(stderr, "dispatch: %s replaces the lifted %s\n", force_inst ? "builtin-override" : "PROSTREET_FORCE_OVERRIDE", key);
             *slot = ovr[i].fn;
         }
     }
