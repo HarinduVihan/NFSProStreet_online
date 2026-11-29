@@ -36,7 +36,8 @@ if (script) {
 const allEnv: Record<string, string> = { HOME: '/save', NFSU2_DATA: '/data', ...env, ...Object.fromEntries(q.getAll('env').map(e => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)])) };
 const p = await startProcess({
   module: mod, pool: +(q.get('pool') ?? 24), initialPages: +(q.get('pages') ?? 1024),
-  cfg: { args: ['nfsu2', ...(q.getAll('arg'))], env: allEnv, dataBase: '/data/', manifestUrl: '/data-manifest', saveDir: q.get('save') ?? 'save-test' },
+  cfg: { args: ['nfsu2', ...(q.getAll('arg'))], env: allEnv, dataBase: '/data/', manifestUrl: '/data-manifest', saveDir: q.get('save') ?? 'save-test',
+         dataPreopen: q.get('preopen') ?? undefined, savePreopen: q.get('savepreopen') ?? undefined },
   onLog: (s, fd, tid) => log(`[${tid}${fd === 2 ? '!' : ''}] ${s}`),
   onNote: log,
 });
