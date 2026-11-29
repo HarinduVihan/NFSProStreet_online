@@ -658,6 +658,20 @@ static void resolve_case(char *path) {
 
         DIR *dir = opendir(resolved[0] ? resolved : ".");
         if (!dir) {
+            /* A directory can fail to list where it exists: WASI runtimes
+             * refuse one holding a name that is not UTF-8 (EILSEQ; an
+             * install can carry such a name).  Try the usual spellings of
+             * the game's names instead: upper case, lower case, capitalized. */
+            char alt[256];
+            int hit = 0;
+            for (int form = 0; form < 3 && !hit; form++) {
+                for (size_t k = 0; k <= len; k++)
+                    alt[k] = (char)(form == 0 ? toupper((unsigned char)comp[k]) :
+                                    form == 1 || k ? tolower((unsigned char)comp[k]) : toupper((unsigned char)comp[k]));
+                path_join(candidate, sizeof(candidate), resolved, alt);
+                hit = stat(candidate, &st) == 0;
+            }
+            if (!hit) path_join(candidate, sizeof(candidate), resolved, comp);
             path_copy(resolved, sizeof(resolved), candidate);
             continue;
         }
