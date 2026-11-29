@@ -231,6 +231,8 @@ void plat_watch_writes(uint32_t lo, uint32_t hi) {
                 lo, hi, (unsigned long long)plo, (unsigned long long)phi);
 }
 
+uint32_t plat_process_id(void) { return (uint32_t)getpid(); }
+
 /* ------------------------------------------------------------------ */
 /* frame and input: nothing is shown and no host keyboard is read      */
 

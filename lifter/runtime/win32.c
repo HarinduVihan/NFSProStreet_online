@@ -6,6 +6,7 @@
  * logged stubs so the boot report shows exactly where the guest stopped. */
 #define _GNU_SOURCE
 #include "rt.h"
+#include "platform.h"
 #include "d3dx9_hle.h"
 #include "d3d9_hle.h"
 
@@ -19,6 +20,7 @@ extern uint32_t com_directsoundcreate(uint32_t ppDS);
 #include <fcntl.h>
 #include <math.h>
 #include <pthread.h>
+#include <setjmp.h>
 #include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -302,7 +304,7 @@ static uint32_t new_teb(uint32_t stack_lo, uint32_t stack_hi) {
     MR32(t + 0x04) = stack_hi;
     MR32(t + 0x08) = stack_lo;
     MR32(t + 0x18) = t;
-    MR32(t + 0x20) = (uint32_t)getpid();
+    MR32(t + 0x20) = plat_process_id();
     MR32(t + 0x24) = g_teb_tid++;
     MR32(t + 0x30) = PEB_BASE;
     teb_tls_init(t);
@@ -456,6 +458,12 @@ static void h_close(uint32_t h) {
     pthread_mutex_unlock(&g_h_mtx);
 }
 
+/* _endthreadex ends the guest thread by jumping back here, past the guest
+ * frames, to finish it as a return would (wasi-threads has no pthread_exit,
+ * and pthread_exit skipped marking the thread done for its waiters). */
+static __thread jmp_buf *t_thread_exit;
+static __thread uint32_t t_thread_exit_code;
+
 static void *guest_thread(void *arg) {
     HEnt *h = (HEnt *)arg;
     int i = (int)(h - g_h);
@@ -496,16 +504,23 @@ static void *guest_thread(void *arg) {
      *  [esi+0x10] then wraps to guest address 0 -> SIGSEGV.) */
     PUSH32(h->arg_unused);
     PUSH32(SENTINEL);
-    dispatch_indirect(c, h->fn_unused);
+    jmp_buf exit_jb;
+    if (setjmp(exit_jb) == 0) {
+        t_thread_exit = &exit_jb;
+        dispatch_indirect(c, h->fn_unused);
 
-    /* Follow tail jumps until the guest returns to the sentinel. */
-    uint32_t guard = 0;
-    while (c->eip != SENTINEL) {
-        uint32_t t = c->eip;
-        c->eip = 0;
-        if (++guard > 1000000u) break;
-        dispatch_indirect(c, t);
+        /* Follow tail jumps until the guest returns to the sentinel. */
+        uint32_t guard = 0;
+        while (c->eip != SENTINEL) {
+            uint32_t t = c->eip;
+            c->eip = 0;
+            if (++guard > 1000000u) break;
+            dispatch_indirect(c, t);
+        }
+    } else {
+        c->eax = t_thread_exit_code;
     }
+    t_thread_exit = 0;
 
     h->owns = 1;
     pthread_mutex_lock(&h->m);
@@ -1490,22 +1505,22 @@ int win32_call(CPU *c, uint32_t idx) {
         r = (uint32_t)strncasecmp(gs(A(0)), gs(A(1)), A(2));
     } else if (str_eq(n, "strchr")) {
         const char *p = strchr(gs(A(0)), (int)A(1));
-        r = p ? (uint32_t)(p - (const char *)g_mem) : 0;
+        r = p ? (uint32_t)((uintptr_t)p - (uintptr_t)g_mem) : 0;
     } else if (str_eq(n, "strrchr")) {
         const char *p = strrchr(gs(A(0)), (int)A(1));
-        r = p ? (uint32_t)(p - (const char *)g_mem) : 0;
+        r = p ? (uint32_t)((uintptr_t)p - (uintptr_t)g_mem) : 0;
     } else if (str_eq(n, "strstr")) {
         const char *p = strstr(gs(A(0)), gs(A(1)));
-        r = p ? (uint32_t)(p - (const char *)g_mem) : 0;
+        r = p ? (uint32_t)((uintptr_t)p - (uintptr_t)g_mem) : 0;
     } else if (str_eq(n, "strcspn")) {
         r = (uint32_t)strcspn(gs(A(0)), gs(A(1)));
     } else if (str_eq(n, "strpbrk")) {
         const char *p = strpbrk(gs(A(0)), gs(A(1)));
-        r = p ? (uint32_t)(p - (const char *)g_mem) : 0;
+        r = p ? (uint32_t)((uintptr_t)p - (uintptr_t)g_mem) : 0;
     } else if (str_eq(n, "strtok")) {
         static char *save;
         char *p = strtok_r((char *)(g_mem + A(0)), gs(A(1)), &save);
-        r = p ? (uint32_t)(p - (const char *)g_mem) : 0;
+        r = p ? (uint32_t)((uintptr_t)p - (uintptr_t)g_mem) : 0;
     } else if (str_eq(n, "strcoll")) {
         r = (uint32_t)strcoll(gs(A(0)), gs(A(1)));
     } else if (str_eq(n, "atoi")) {
@@ -1905,7 +1920,7 @@ int win32_call(CPU *c, uint32_t idx) {
 
     /* ---- process / system -------------------------------------------- */
     } else if (str_eq(n, "GetCurrentProcessId")) {
-        r = (uint32_t)getpid();
+        r = plat_process_id();
     } else if (str_eq(n, "GetCurrentThreadId")) {
         r = (uint32_t)(uintptr_t)pthread_self();
     } else if (str_eq(n, "GetCurrentProcess")) {
@@ -2074,7 +2089,9 @@ int win32_call(CPU *c, uint32_t idx) {
             MR32(tid_ptr) = e ? MR32(e->teb + 0x24) : 0;
         }
     } else if (str_eq(n, "_endthreadex")) {
-        pthread_exit(0);
+        if (t_thread_exit) { t_thread_exit_code = A(0); longjmp(*t_thread_exit, 1); }
+        fprintf(stderr, "win32: _endthreadex outside a guest thread\n");
+        abort();
     } else if (str_eq(n, "WaitForSingleObject")) {
         HEnt *h = h_get(A(0));
         uint32_t ms = A(1);

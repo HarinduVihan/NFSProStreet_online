@@ -11,7 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef __wasm__
 uint8_t *g_mem = 0;
+#endif
 volatile unsigned char g_guest_lock = 0;
 uint8_t g_cbits[1u << 16] = {0};   /* one bit per 16 KB page, 64 KB bitmap for 4 GB */
 __thread CPU *g_cur_cpu = 0;       /* thread-local: see rt.h */
@@ -38,8 +40,18 @@ void rtlog(uint32_t kind, uint32_t a, uint32_t b, uint32_t c) {
 static uint64_t g_committed = 0;
 
 void mem_init(void) {
+#ifdef __wasm__
+    (void)plat_mem_reserve(GSZ);   /* guest memory is linear memory from 0 */
+    memset(g_cbits, 0, sizeof g_cbits);
+    /* Natively a guest access commits any page in 0x10000-0x70000000 on first
+     * touch (platform_posix.c), so the runtime's committed checks pass for it;
+     * wasm has no faults, so that range counts as committed from the start. */
+    for (uint32_t pg = 0x10000u >> 14; pg < (0x70000000u >> 14) && ((uint64_t)pg << 14) < GSZ; pg++)
+        g_cbits[pg >> 3] |= (uint8_t)(1u << (pg & 7));
+#else
     g_mem = plat_mem_reserve(GSZ);
     memset(g_cbits, 0, sizeof g_cbits);
+#endif
     fprintf(stderr, "mem: guest space reserved at %p (%llu MB)\n",
             (void *)g_mem, (unsigned long long)(GSZ >> 20));
 }

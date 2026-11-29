@@ -16,7 +16,9 @@
  * g_mem + a is plain integer arithmetic and every MR* is one load/store with
  * the guest displacement in the offset immediate. */
 #define g_mem ((uint8_t *)0)
-#define GUEST_END 0x28000000u
+#ifndef GUEST_END
+#define GUEST_END 0x28000000u   /* NFSU2 web; ProStreet builds with -DGUEST_END=0x80000000u (scripts/build_wasm.sh) */
+#endif
 #define GSZ ((uint64_t)GUEST_END)
 #else
 extern uint8_t *g_mem;
@@ -631,7 +633,9 @@ static inline int mem_range_committed(uint32_t a, uint64_t n){
 /* Copy the guest C string at va into buf (at most cap-1 bytes, NUL ended),
  * checking each page before reading it.  NULL when va is 0 or uncommitted. */
 static inline const char *guest_cstr(uint32_t va, char *buf, uint32_t cap){
+#ifndef __wasm__
     extern uint8_t *g_mem;
+#endif
     if (!va || !cap || !mem_is_committed(va)) return 0;
     uint32_t i = 0;
     for (; i + 1 < cap; i++) {

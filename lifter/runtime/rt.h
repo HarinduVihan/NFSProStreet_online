@@ -32,7 +32,9 @@ void mem_watch_write_range(uint32_t lo, uint32_t hi);
 void mem_fault_handler_install(void);
 void mem_altstack_install(void);
 void mem_report(void);
-extern uint8_t *g_mem;
+#ifndef __wasm__
+extern uint8_t *g_mem;   /* wasm: a macro for address 0 (cpu.h) */
+#endif
 extern uint8_t g_cbits[1u << 16];
 /* The CPU the current host thread is running guest code on.  Thread-local
  * so that the fault handler reports the CPU of the thread that actually

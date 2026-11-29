@@ -1062,7 +1062,7 @@ int com_call(CPU *c, uint32_t magic) {
     } else {
         r = 0;
     }
-out:
+out:;
 
     /* PROSTREET_COMTRACE=1 logs every COM method call with its result;
      * PROSTREET_COMTRACE=<substring> only the interfaces whose name contains it. */

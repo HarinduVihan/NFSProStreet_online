@@ -6,6 +6,7 @@
  * import (win32.c); the first place it stops is reported by the runtime.
  */
 #include "rt.h"
+#include "platform.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -25,7 +26,7 @@ static void setup_teb(void) {
     MR32(TEB_BASE + 0x04) = STACK_HI;         /* StackBase           */
     MR32(TEB_BASE + 0x08) = STACK_LO;         /* StackLimit          */
     MR32(TEB_BASE + 0x18) = TEB_BASE;         /* Self                */
-    MR32(TEB_BASE + 0x20) = (uint32_t)getpid();  /* ProcessId        */
+    MR32(TEB_BASE + 0x20) = plat_process_id();  /* ProcessId        */
     MR32(TEB_BASE + 0x24) = 1;                /* ThreadId            */
     MR32(TEB_BASE + 0x30) = PEB_BASE;         /* PEB                 */
     teb_tls_init(TEB_BASE);
