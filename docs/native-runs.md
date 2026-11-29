@@ -50,6 +50,17 @@ frames=120,tap=28:!FeEventMatchup.fng,frames=700,key=200:90,dump
 
 To drive the race to its end, replace the last line's `frames=700,key=200:90,dump` with `frames=700,ai,frames=600,dump,frames=1800,dump,frames=3600,dump`. The AI drives the player's car around the circuit; in a checked run the race ended near frame 18900, and the next event's `FeEventMatchup.fng` took control at frame 19016 (`PROSTREET_SCRIPT_LOG=1` shows it).
 
+To drive the whole Race Day, replace that last line with this block once per event (a script holds up to 256 steps). After each race, `FeEventMatchup.fng` shows the result, `FePostRaceRewards.fng` the rewards, and `FEHubOnline.fng` the Race Day hub, which starts the next event:
+
+```
+wait=FEHubOnline.fng:8000,tap=28:!FEHubOnline.fng:3000,wait=FeEventMatchup.fng:4000,
+frames=120,tap=28:!FeEventMatchup.fng:3000,frames=700,ai,wait=FeEventMatchup.fng:15000,
+frames=120,tap=28:!FeEventMatchup.fng:3000,wait=FePostRaceRewards.fng:3000,frames=200,
+tap=28:!FePostRaceRewards.fng:3000,
+```
+
+In a checked run, three events in a row went through all of it (races ended at frames 18994, 30186 and 41414), and the run went on without faults to frame 102300.
+
 Without a profile (no `./savedata`), the game opens the first-run flow: "Create a new Alias?", the autosave notices, the Alias name, driver aids and the sponsor notice. This script answers YES, names the Alias `PLAYER` and ends at the main menu (frame 12462 in a checked run). The steps are frame-timed because the dialogs keep the same package (`FeDialog.fng`) in control:
 
 ```

@@ -50,7 +50,8 @@ _Atomic int g_script_key2 = -1, g_script_key3 = -1;   /* more keys held with it 
 
 enum { S_WAIT, S_FLOW, S_KEY, S_TEXT, S_FRAMES, S_DUMP, S_DIALOG, S_TAP, S_AI };
 typedef struct { int op; long a, b, b2, b3; char s[64]; } Step;
-static Step g_step[64];
+#define MAX_STEPS 256   /* a full Race Day (hub, matchup, race, results, rewards per event) is ~60 */
+static Step g_step[MAX_STEPS];
 static int g_nsteps = -1, g_cur;
 static long g_since;                    /* frame the current step started */
 
@@ -80,7 +81,7 @@ static const char *top_package(void) {
 static void parse(void) {
     g_nsteps = 0;
     const char *e = getenv("PROSTREET_SCRIPT");
-    while (e && *e && g_nsteps < 64) {
+    while (e && *e && g_nsteps < MAX_STEPS) {
         const char *end = strchr(e, ',');
         size_t len = end ? (size_t)(end - e) : strlen(e);
         char tok[96];
@@ -123,6 +124,7 @@ static void parse(void) {
                                s->b2 < -1 || s->b2 > 263 || s->b3 < -1 || s->b3 > 263)) { fprintf(stderr, "script: bad key step, ignored\n"); continue; }
         g_nsteps++;
     }
+    if (e && *e) fprintf(stderr, "script: more than %d steps; the rest are ignored\n", MAX_STEPS);
     if (g_nsteps) fprintf(stderr, "script: %d steps\n", g_nsteps);
 }
 
