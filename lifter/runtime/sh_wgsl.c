@@ -47,7 +47,7 @@ typedef struct {
     int out_loc[16];       /* vs_3_0: o<n>'s location, -1 position, -2 dropped, -3 not declared */
     uint32_t ps_t;         /* ps_2_x: t<n> declared */
     uint32_t oc; int odepth, dropped, kill, rel_def;
-    int nest; int nonuni[NSTACK]; char loop_i[NSTACK][64]; int is_loop[NSTACK];
+    int nest; int nonuni[NSTACK]; char loop_i[NSTACK][160]; int is_loop[NSTACK];
     int nloops;
     WB body;
 } Tr;
@@ -232,7 +232,7 @@ static void store(Tr *t, uint32_t dst, const char *val, const char *pred) {
     default: fail(t, "destination register type %d", ty); return;
     }
     indent(t);
-    char v[2048];
+    char v[8300];
     if (sat && kind == 0) snprintf(v, sizeof v, "saturate(%s)", val); else snprintf(v, sizeof v, "%s", val);
     if (mask == 0xF && !pred && kind == 0) { put(&t->body, "%s = %s;\n", name, v); return; }
     put(&t->body, "{ let q = %s;", v);
@@ -288,7 +288,7 @@ static void emit(Tr *t, const uint32_t *p, int L) {
         if ((s[ns] & 0x2000u) && t->major >= 2 && idx <= L) rel[ns] = p[idx++];
         ns++;
     }
-    char a[1024] = "", b[1024] = "", c[1024] = "", d[1024] = "", e[2048] = "", pv[64] = "";
+    char a[1024] = "", b[1024] = "", c[1024] = "", d[1024] = "", e[8192] = "", pv[64] = "";   /* e holds any mix of a..d */
     /* pv names the predicate vector (with its swizzle, maybe negated) for a per-component store */
     if (pred) {
         char sw[8]; swz(ptok, sw); t->p0 = 1;
@@ -351,7 +351,7 @@ static void emit(Tr *t, const uint32_t *p, int L) {
         if (ns < 2) { fail(t, "texld operands"); return; }
         int sn = rnum(s[1]);
         uint32_t ctl = (ins >> 16) & 3;
-        char co[1100], lod[1100] = "", sw[8], tx[2400];
+        char co[2200], lod[1100] = "", sw[8], tx[4096];
         if (op == 66 && ctl == 1) {
             uint32_t dims = t->ps ? t->info->samp : t->info->vsamp;
             if ((dims >> (2 * sn) & 3) <= 1) snprintf(co, sizeof co, "vec4f((%s).xy / (%s).w, 0.0, 0.0)", a, a);
@@ -528,7 +528,7 @@ int sh_wgsl(const uint32_t *code, uint32_t ntok, char *out, size_t cap, ShInfo *
             "fn nrm4(a: vec4f) -> vec4f { let d = dot(a.xyz, a.xyz); return a * select(inverseSqrt(d), 0.0, d <= 0.0); }\n"
             "fn lit4(a: vec4f) -> vec4f { return vec4f(1.0, max(a.x, 0.0), select(0.0, pow(max(a.y, 1e-37), a.w), a.x > 0.0 && a.y > 0.0), 1.0); }\n");
     for (int n = 0; n < 256; n++) if (t->def_f[n]) {
-        char x[4][48];
+        char x[4][64];
         for (int i = 0; i < 4; i++) fmtf(x[i], sizeof x[i], t->defv[n][i]);
         put(&h, "const D%d = vec4f(%s, %s, %s, %s);\n", n, x[0], x[1], x[2], x[3]);
     }

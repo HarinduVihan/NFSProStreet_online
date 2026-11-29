@@ -26,7 +26,11 @@ Offline tools (they read a native recording; the recording is game data, so keep
 ```
 node web/tools/gpurec.mjs out/menu.gpurec          # per frame: commands, draws, data; checks every resource is defined before use
 node web/tools/gpurec-wgsl.mjs out/race.gpurec     # compiles every shader in Chromium's WebGPU, builds a pipeline per pair drawn
+node web/tools/gpurec-play.mjs out/race.gpurec out/race.png --ppm out/frame_9900_rt02_<id>.ppm
+                                                   # replays it with the player, saves the last frame, and swrast's dump next to it
 ```
+
+`gpurec-play.mjs` takes `--skip a-b` to leave draws out and `--describe a-b` to log what they read, to find which draw puts something on the screen. A Race Day frame (9900) replayed this way matches `swrast`'s dump of the same frame, HUD included.
 
 Recorded sizes:
 
@@ -51,6 +55,9 @@ One WGSL module per D3D9 shader. The semantics follow `swrast.c`'s interpreter, 
 - **Pipelines** are cached by shader pair, vertex layout, topology, blend, depth/stencil, cull and target formats.
 - **Uniforms:** the constant banks are written only when they changed.
 - **Upload ordering:** a resource written while recorded commands still use it ends the submit first, so every draw sees the data it was drawn with.
+- **Dynamic buffers:** a buffer the game writes again after a draw used it is drawn from then on from a copy of the vertices (and indices) each draw reads, in a ring uploaded with the submit. Without that, the menus submitted after almost every draw.
+- **Pacing:** at most two frames are in flight on the GPU; the game waits on the page. Without the wait, SwiftShader fell behind in a race and the GPU process grew to gigabytes.
+- **Bind groups** are cached by what they bind. One made per draw grew the GPU process by gigabytes a minute, until the page's garbage collector ran.
 - **Formats:** DXT1/3/5 stay compressed (unpacked on the CPU without `texture-compression-bc`). L8, A8, A8L8, the 16-bit formats and X8R8G8B8 are converted on upload.
 - **Fans** become lists.
 - **Targets:** a depth surface of another size than the target gets a depth of the target's size, because WebGPU wants one size.
@@ -63,11 +70,13 @@ Not replayed yet:
 - R32F and other 32-bit float formats (sampled as 16-bit), depth textures sampled as textures;
 - render-target reads by the game (`GetRenderTargetData`, `LockRect` on a target).
 
+Known: the cars' tyres are missing (the rims show). `swrast` misses them in the same frame too, so the cause is upstream of the renderers.
+
 ## Next
 
-1. Check frames against `swrast.c`'s dumps of the same frame (`PROSTREET_FRAMEDUMP`), menus and a race.
+1. The missing tyres.
 2. Fixed function, if a frame needs it.
-3. Speed. The player submits whenever a buffer in use is rewritten, which is often for dynamic buffers. Renaming those buffers (a new GPU buffer per write in a frame) would cut the submits.
+3. More frames checked against `swrast` with `gpurec-play.mjs`: menus, other events.
 4. The real page (`web/src/main.ts`), with keyboard and gamepad, and Web Audio from `plat_audio_unlock`.
 
 ## Ownership

@@ -1269,6 +1269,15 @@ static guest_fn_t diabolus_lookup(uint32_t a) {
     return lifted;
 }
 
+/* The lifted function for `a` when it is one dispatch_indirect would run
+ * straight away (the text section's table, or SecuROM's section), without
+ * running it: PUSHRET_CONT (cpu.h) tail-calls it.  0 for anything else. */
+guest_fn_t dispatch_resolve(uint32_t a) {
+    guest_fn_t f = dispatch_fast(a);
+    if (f) return f;
+    return a >= 0x10ea000u && a < 0x1aa8000u ? diabolus_lookup(a) : (guest_fn_t)0;
+}
+
 static uint32_t nearest_fn(uint32_t a) {
     uint32_t lo = 0, hi = g_fn_count, best = 0;
     while (lo < hi) {

@@ -64,7 +64,7 @@ The keyboard reaches the game on that page (Enter, arrows, Esc). Headless Chromi
 | Title screen, main menu | drawn on the canvas (`PROSTREET_LIVE`), menus included | `PROSTREET_FRAMEDUMP` |
 | Race Day race driven by the AI (`ai` step, PR #29), from `--seed` | race ended at frame 18959; result, rewards, back to the hub; the race drawn on the canvas | race ended at frame 18994 |
 
-| WebGPU (`--gpu`, from `--seed`) | the intro movie, the title screen, the main menu and a Race Day race drawn by WebGPU, no WebGPU errors; about 20 fps on SwiftShader | |
+| WebGPU (`--gpu`, from `--seed`) | intro movie, title screen, menus, car select and a Race Day race drawn by WebGPU with no WebGPU errors; the GPU process stays under 500 MB; 10–20 fps on SwiftShader in a loaded VM | a race frame replayed offline (`gpurec-play.mjs`) matches `swrast`'s dump of it |
 
 ## What the wasm build needed
 
