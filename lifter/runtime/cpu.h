@@ -16,7 +16,9 @@
  * g_mem + a is plain integer arithmetic and every MR* is one load/store with
  * the guest displacement in the offset immediate. */
 #define g_mem ((uint8_t *)0)
-#define GUEST_END 0x28000000u
+#ifndef GUEST_END
+#define GUEST_END 0x28000000u   /* NFSU2 web; ProStreet builds with -DGUEST_END=0x80000000u (scripts/build_wasm.sh) */
+#endif
 #define GSZ ((uint64_t)GUEST_END)
 #else
 extern uint8_t *g_mem;
@@ -82,6 +84,17 @@ uint8_t *guest_memchk(uint32_t a, unsigned n, const char *fn);
 #define MR64(a)  (*(gm_u64  *)guest_memchk((uint32_t)(a), 8, __func__))
 #define MRF32(a) (*(gm_f32  *)guest_memchk((uint32_t)(a), 4, __func__))
 #define MRF64(a) (*(gm_f64  *)guest_memchk((uint32_t)(a), 8, __func__))
+#elif defined(PROSTREET_MEMCHK)
+/* native debug build of selected objects (build_runtime.sh AEMS_CFLAGS /
+ * MEMCHK_CFLAGS): PROSTREET_MEMCHK_WATCH=ADDR names the lifted function
+ * that changes the guest word at ADDR (dispatch.c guest_memchk) */
+uint8_t *guest_memchk(uint32_t a, unsigned n, const char *fn);
+#define MR8(a)   (*(uint8_t  *)guest_memchk((uint32_t)(a), 1, __func__))
+#define MR16(a)  (*(uint16_t *)guest_memchk((uint32_t)(a), 2, __func__))
+#define MR32(a)  (*(uint32_t *)guest_memchk((uint32_t)(a), 4, __func__))
+#define MR64(a)  (*(uint64_t *)guest_memchk((uint32_t)(a), 8, __func__))
+#define MRF32(a) (*(float    *)guest_memchk((uint32_t)(a), 4, __func__))
+#define MRF64(a) (*(double   *)guest_memchk((uint32_t)(a), 8, __func__))
 #elif defined(__wasm__)
 #define MR8(a)   (*(uint8_t *)(GMEM_ + (uint32_t)(a)))
 #define MR16(a)  (*(gm_u16  *)(GMEM_ + (uint32_t)(a)))
@@ -148,6 +161,24 @@ void callchk_slow(struct CPU *c, uint32_t expect);
     (c_)->eip = _dc; __attribute__((musttail)) return dispatch_tail(c_); }
 #else
 #define DISPATCH_TAIL(c_, t_) { dispatch_indirect((c_), (uint32_t)(t_)); return; }
+#endif
+/* The continuation of SecuROM's obfuscated call (lift.py PUSHRET): run A's
+ * function in tail position.  clang's musttail makes it a real tail call
+ * (return_call in wasm) to A's lifted function (dispatch_resolve: the text
+ * table, or SecuROM's section, where 0x1a1594e's queue loop is), so a loop of such calls (0x52bbd0, 9500 passes)
+ * does not nest host frames past a browser's ~1 MB wasm stack.  The native
+ * build keeps the dispatch it always had, on its large stacks. */
+#if defined(__clang__) && defined(__has_attribute)
+#if __has_attribute(musttail)
+#define PUSHRET_MUSTTAIL 1
+#endif
+#endif
+#if defined(PUSHRET_MUSTTAIL) && defined(__wasm__)
+guest_fn_t dispatch_resolve(uint32_t a);      /* dispatch.c: the text table, or SecuROM's section */
+#define PUSHRET_CONT(c_, a_) do { guest_fn_t _pf = dispatch_resolve((a_)); \
+    if (_pf) { __attribute__((musttail)) return _pf(c_); } dispatch_indirect((c_), (a_)); } while (0)
+#else
+#define PUSHRET_CONT(c_, a_) dispatch_indirect((c_), (a_))
 #endif
 
 typedef struct CPU {
@@ -620,7 +651,9 @@ static inline int mem_range_committed(uint32_t a, uint64_t n){
 /* Copy the guest C string at va into buf (at most cap-1 bytes, NUL ended),
  * checking each page before reading it.  NULL when va is 0 or uncommitted. */
 static inline const char *guest_cstr(uint32_t va, char *buf, uint32_t cap){
+#ifndef __wasm__
     extern uint8_t *g_mem;
+#endif
     if (!va || !cap || !mem_is_committed(va)) return 0;
     uint32_t i = 0;
     for (; i + 1 < cap; i++) {

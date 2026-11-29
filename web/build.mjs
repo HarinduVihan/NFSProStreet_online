@@ -24,6 +24,7 @@ const opts = {
     'test/play': 'src/test/play.ts',
     'test/shadercheck': 'src/test/shadercheck.ts',
     'test/aicheck': 'src/test/aicheck.ts',
+    'test/gpurecplay': 'src/test/gpurecplay.ts',
     'audio/worklet': 'src/audio/worklet.ts',
   },
   outdir: DIST, bundle: true, format: 'esm', target: ['chrome140', 'firefox145'], sourcemap: true, minify: !watch && !process.env.NOMINIFY,
@@ -129,7 +130,7 @@ function changelog(md) {
   return out;
 }
 const page =name => `<!doctype html><meta charset=utf-8><title>${name}</title><script type=module src="/test/${name}.js"></script>`;
-for (const name of ['play', 'hostcheck', 'shadercheck', 'aicheck']) fs.writeFileSync(path.join(DEV, 'test', `${name}.html`), page(name));
+for (const name of ['play', 'hostcheck', 'shadercheck', 'aicheck', 'gpurecplay']) fs.writeFileSync(path.join(DEV, 'test', `${name}.html`), page(name));
 // the player's page takes its address's test parameters only from a server that serves this (--dev: shell.ts)
 fs.writeFileSync(path.join(DEV, 'test', 'dev.json'), '{"dev":true}\n');
 if (watch) {

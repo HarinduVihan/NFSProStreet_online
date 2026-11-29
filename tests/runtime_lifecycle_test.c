@@ -52,6 +52,8 @@ enum {
     IMP_POST_MESSAGE_A,
     IMP_GET_FOREGROUND_WINDOW,
     IMP_GET_DESKTOP_WINDOW,
+    IMP_RAND,
+    IMP_SRAND,
     IMP_TEST_COUNT
 };
 
@@ -67,6 +69,8 @@ const ImpEnt g_imp[] = {
     [IMP_POST_MESSAGE_A]        = {TEST_IAT_BASE + 8 * 4, "USER32.dll", "PostMessageA", 4},
     [IMP_GET_FOREGROUND_WINDOW] = {TEST_IAT_BASE + 9 * 4, "USER32.dll", "GetForegroundWindow", 0},
     [IMP_GET_DESKTOP_WINDOW]    = {TEST_IAT_BASE + 10 * 4, "USER32.dll", "GetDesktopWindow", 0},
+    [IMP_RAND]                  = {TEST_IAT_BASE + 11 * 4, "MSVCR80.dll", "rand", 0},
+    [IMP_SRAND]                 = {TEST_IAT_BASE + 12 * 4, "MSVCR80.dll", "srand", 0},
 };
 const uint32_t g_imp_count = IMP_TEST_COUNT;
 
@@ -86,19 +90,24 @@ void sub_0052c6f0(CPU *c) { (void)c; }
 void sub_004e1480(CPU *c) { (void)c; }
 void sub_0052d5c0(CPU *c) { (void)c; }
 void sub_00435140(CPU *c) { (void)c; }
-void sub_004591a0(CPU *c) { (void)c; }
 
 /* Include actual runtime sources */
 #include "mem.c"
+#include "platform_posix.c"
 #include "com.c"
 #include "d3dx9_hle.c"
 #include "win32.c"
 #include "dispatch.c"
 #include "hdfont.c"
 #include "gamefixes.c"
+#include "aems.c"
 #include "d3dx_effect.c"
 #include "swrast.c"
 #include "autotest.c"
+
+/* the GPU command stream is off here (gpu_rec.c is not part of this test) */
+int gpu_rec_enabled(void) { return 0; }
+void gpu_rec_call(struct CPU *c, unsigned iface, unsigned m, const char *nm, uint32_t r) { (void)c; (void)iface; (void)m; (void)nm; (void)r; }
 
 /* Mock wndproc to verify DispatchMessageA callback */
 static uint32_t s_mock_wndproc_called = 0;
@@ -474,6 +483,37 @@ int main(void) {
             ASSERT_TRUE(guest_cstr(0x4a004000u, nb, sizeof nb) == NULL, "guest_cstr refuses an uncommitted start");
             ASSERT_TRUE(mem_range_committed(0x4a000000u, 0x4000u) && !mem_range_committed(0x4a003000u, 0x2000u),
                         "mem_range_committed checks every page");
+        }
+
+        {   /* AEMS banks: sequential slots without a generated table, a hash
+             * that ignores the fields written before allocation, and no
+             * lifted function to find */
+            uint32_t b0 = pin_base(0x1234u, 0x100u), b1 = pin_base(0x5678u, 0x20000u), b2 = pin_base(0x9abcu, 0x10u);
+            ASSERT_TRUE(b0 == AEMS_BASE && b1 == AEMS_BASE + AEMS_ALIGN && b2 == AEMS_BASE + 3 * AEMS_ALIGN,
+                        "aems: banks get aligned slots in turn");
+            ASSERT_TRUE(pin_base(1u, AEMS_END - AEMS_BASE) == 0, "aems: a bank that does not fit gets no slot");
+            memset(g_mem + 0x4a000000u, 0x11, 0x60);
+            uint32_t h0 = bank_hash(0x4a000000u, 0x60);
+            MR32(0x4a00003cu) = 0xdeadbeefu; MR32(0x4a000040u) = 0x12345678u;
+            ASSERT_TRUE(bank_hash(0x4a000000u, 0x60) == h0, "aems: the hash skips the id and data pointer fields");
+            MR8(0x4a000050u) = 0x22;
+            ASSERT_TRUE(bank_hash(0x4a000000u, 0x60) != h0, "aems: the hash covers the code");
+            ASSERT_TRUE(aems_lookup(AEMS_BASE + 0x40u) == NULL && aems_lookup(0x00401000u) == NULL,
+                        "aems: no lifted function without a generated table");
+        }
+
+        {   /* MSVCR80's rand: seed 1 by default, 15-bit results (the game
+             * scales rand() / 32767.0) */
+            uint32_t r1 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            uint32_t r2 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            uint32_t r3 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            ASSERT_TRUE(r1 == 41u && r2 == 18467u && r3 == 6334u, "rand: MSVC sequence for the default seed");
+            uint32_t one = 1, mx = 0;
+            imp_call(c, IMP_SRAND, 0x4a001000u, &one, 1);
+            uint32_t r4 = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0);
+            ASSERT_EQ(r4, 41u, "srand(1) restarts the sequence");
+            for (int i = 0; i < 100000; i++) { uint32_t v = imp_call(c, IMP_RAND, 0x4a001000u, NULL, 0); if (v > mx) mx = v; }
+            ASSERT_TRUE(mx <= 0x7fffu && mx > 0x7f00u, "rand: results stay within RAND_MAX 0x7fff");
         }
 
         setenv("PROSTREET_SCRIPT", "key=200+999:5,key=200+205:4,\n bogus,frames=3,\ntap=28:FeMainMenu.fng,", 1);

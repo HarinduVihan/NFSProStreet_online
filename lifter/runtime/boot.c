@@ -6,12 +6,14 @@
  * import (win32.c); the first place it stops is reported by the runtime.
  */
 #include "rt.h"
+#include "platform.h"
 
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #define ENTRY_VA 0x00828c25u
@@ -25,7 +27,7 @@ static void setup_teb(void) {
     MR32(TEB_BASE + 0x04) = STACK_HI;         /* StackBase           */
     MR32(TEB_BASE + 0x08) = STACK_LO;         /* StackLimit          */
     MR32(TEB_BASE + 0x18) = TEB_BASE;         /* Self                */
-    MR32(TEB_BASE + 0x20) = (uint32_t)getpid();  /* ProcessId        */
+    MR32(TEB_BASE + 0x20) = plat_process_id();  /* ProcessId        */
     MR32(TEB_BASE + 0x24) = 1;                /* ThreadId            */
     MR32(TEB_BASE + 0x30) = PEB_BASE;         /* PEB                 */
     teb_tls_init(TEB_BASE);
@@ -48,6 +50,7 @@ static void *guest_main(void *arg) {
     c->fs_base = TEB_BASE;
     c->gs_base = TEB_BASE;
     g_cur_cpu = c;
+    rt_cpu_register(c);
 
     /* Initialize chunk descriptor list at 0x00ab47d4 (C++ constructor sub_0095aa70) */
     c->ecx = 0x00ab47d4u;
@@ -176,12 +179,16 @@ static int pe_find_section(const char *path, const char *name, uint32_t *va, uin
     return -1;
 }
 
-/* Map the .rsrc section of `path` if the guest has nothing there yet.
+/* Map the .rsrc (or SecuROM .HEAVEN) section of `path` if the guest has nothing there yet.
  * Returns 0 when copied, 1 when the guest already has it, -1 otherwise. */
 static int map_rsrc_from(const char *path) {
     uint32_t va, raw, rsz;
-    if (pe_find_section(path, ".rsrc", &va, &raw, &rsz) || rsz > 0x4000000u) return -1;
-    if (!rsz || (uint64_t)va + rsz > 0x100000000ull) return -1;
+    const char *sec_name = ".rsrc";
+    if (pe_find_section(path, ".rsrc", &va, &raw, &rsz)) {
+        if (pe_find_section(path, ".HEAVEN", &va, &raw, &rsz)) return -1;
+        sec_name = ".HEAVEN";
+    }
+    if (!rsz || rsz > 0x4000000u || (uint64_t)va + rsz > 0x100000000ull) return -1;
     mem_commit(va, rsz);
     for (uint32_t k = 0; k < 64 && k < rsz; k++)
         if (g_mem[va + k]) return 1;                     /* already there */
@@ -195,9 +202,24 @@ static int map_rsrc_from(const char *path) {
         ok = 0;
         for (uint32_t k = 0; k < 64 && k < rsz && !ok; k++) ok = buf[k] != 0;
     }
-    if (ok) memcpy(g_mem + va, buf, rsz);
+    if (ok) {
+        memcpy(g_mem + va, buf, rsz);
+        /* If the active PE header has no resource directory (e.g. SecuROM .HEAVEN),
+         * set the DataDirectory[RESOURCE] entry so find_rcdata can locate it. */
+        uint32_t base = 0x00400000u;
+        if (mem_is_committed(base + 0x3c)) {
+            uint32_t peoff = MR32(base + 0x3c);
+            if (peoff < 0x1000 && mem_is_committed(base + peoff + 24 + 0x78 + 16)) {
+                uint32_t dir_res = base + peoff + 24 + 0x78 + 8 * 2;
+                if (!MR32(dir_res)) {
+                    *(uint32_t *)(g_mem + dir_res) = va - base;
+                    *(uint32_t *)(g_mem + dir_res + 4) = rsz;
+                }
+            }
+        }
+        fprintf(stderr, "boot: %s (%u bytes at %08x) taken from %s\n", sec_name, rsz, va, path);
+    }
     free(buf);
-    if (ok) fprintf(stderr, "boot: .rsrc (%u bytes at %08x) taken from %s\n", rsz, va, path);
     return ok ? 0 : -1;
 }
 
@@ -796,6 +818,26 @@ static void apply_watch_env(void) {
     mem_watch_write_range(start, end);
 }
 
+/* PROSTREET_WATCHDOG=N (debugging): every N seconds, print how many runtime
+ * events have been logged, the last guest function entered and the last
+ * events (imports, indirect calls).  For a run that stops making progress
+ * where nothing can interrupt it to look (the wasm build has no signals). */
+static void *watchdog_main(void *arg) {
+    unsigned secs = (unsigned)(uintptr_t)arg;
+    uint64_t last = 0;
+    for (unsigned t = secs;; t += secs) {
+        struct timespec ts = { (time_t)secs, 0 };
+        nanosleep(&ts, 0);
+        uint64_t n = g_rtlog_n;
+        fprintf(stderr, "[watchdog] %us: %llu runtime events (%llu new), last function %08x\n",
+                t, (unsigned long long)n, (unsigned long long)(n - last), g_last_fn);
+        rtlog_dump(30);
+        rt_threads_report();
+        last = n;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *pe = argc > 1 ? argv[1] : "artifacts/nfs.exe.unpacked";
     g_dump_path = pe;
@@ -1234,9 +1276,16 @@ int main(int argc, char **argv) {
     /* Arm write-watch AFTER dispatch_init so we catch any init-time writes */
     apply_watch_env();
 
+    {
+        const char *w = getenv("PROSTREET_WATCHDOG");
+        unsigned secs = w ? (unsigned)atoi(w) : 0;
+        pthread_t wt;
+        if (secs && pthread_create(&wt, 0, watchdog_main, (void *)(uintptr_t)secs) == 0) pthread_detach(wt);
+    }
+
     pthread_attr_t at;
     pthread_attr_init(&at);
-    pthread_attr_setstacksize(&at, 1ull << 30);   /* 1 GB host stack for guest recursion */
+    pthread_attr_setstacksize(&at, HOST_MAIN_STACK);   /* rt.h */
     pthread_t th;
     int rc = pthread_create(&th, &at, guest_main, 0);
     pthread_attr_destroy(&at);

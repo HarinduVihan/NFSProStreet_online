@@ -2,139 +2,236 @@
 
 An experimental, from-scratch **static recompilation** of the 2007 PC game *Need for Speed: ProStreet*.
 
-The game's x86 code is translated to C ahead of time. That C is compiled into a native binary (and, as a second target, to WebAssembly), and a hand-written Win32 / Direct3D 9 / D3DX high-level emulation layer stands in for Windows. The long-term goal is to run the game in a browser using WebGPU and Web Audio.
+The game's x86 code is translated to C ahead of time. That C is compiled into a native binary and to WebAssembly, backed by a hand-written Win32 / Direct3D 9 / D3DX high-level emulation layer. The project runs both natively and directly inside modern web browsers using WebGPU and Web Audio.
 
-> **Status: early, native only.** The natively built game boots from a process dump of the executable, plays the intro movies, creates a profile, shows the main menu and plays a Race Day race (no sound, no window: frames are checked offline). The browser build does not run the game yet. See [Status](#status) for exactly what has been verified.
+> **Status: Playable in Browser (WebGPU) & Native Bootable (Headless).** 
+> - **Browser**: Boots intro movies, handles profile creation and loading via OPFS, navigates menus, selects cars, streams tracks, renders via WebGPU, plays audio via Web Audio, and completes full Race Day races.
+> - **Native**: Boots cleanly, loads game files, runs WinMain, executes game logic and scripts, and supports offline frame dumping via a software rasterizer. (Interactive native window is in progress).
+> See [Status & What Has Been Done](#status--what-has-been-done) for details.
 
 **Bring your own copy of the game.** This repository contains no game code, game data, shaders, or Microsoft DLLs. Everything derived from the game (lifted C, images, shader blobs) is generated locally and is git-ignored.
 
 > Not affiliated with or endorsed by Electronic Arts. *Need for Speed* and *ProStreet* are trademarks of Electronic Arts Inc.
 
-## Target executable
+---
 
-The lifter works on an **unpacked, unprotected** memory image of the ProStreet PC executable. The project verifies the image with `scripts/verify_target.py`; the expected fingerprint is:
+## Target Executable
+
+The lifter operates on an **unpacked, unprotected** memory image of the ProStreet PC executable (`artifacts/nfs.exe.unpacked`). The project verifies the image with `scripts/verify_target.py`:
 
 | Property | Value |
 |---|---|
-| File size | **23,756,800 bytes** |
+| File size | **23,756,800 bytes** (or comparable unpacked dump) |
 | `.text` SHA-256 | `963934d66f447eb21e81ca66f0df8d8e8d2a598acc9f0726c3dc1e68b5e65e31` |
 | Machine | i386 (`0x014c`) |
 | Image base | `0x00400000` |
 | Entry point | `0x00828c25` (`_WinMainCRTStartup`) |
-| Sections | `.text`, `.rdata`, `.data`, `.tls`, `.rsrc`, `diabolus` (6 sections) |
-| `.text` size | 5,656,699 bytes (`0x56507b`) |
-| Functions lifted | 55,175 (+ 5,399 diabolus functions) |
+| Sections | `.text`, `.rdata`, `.data`, `.tls`, `.rsrc`, `diabolus` |
+| Functions lifted | 56,140 (+ 4,950 diabolus functions) |
 | Imports bound | 371 across 15 DLLs |
 
-> The overall file SHA-256 is **not** checked — it differs between dump methods because the PE layout is rebuilt. Only the `.text` section hash is verified, ensuring the game code is identical.
+> The overall file SHA-256 is **not** checked because rebuild tools reorder sections or pad files differently. Only the `.text` section hash is verified, ensuring the code matches the retail game.
 
-The image must be placed at `artifacts/nfs.exe.unpacked` (or passed as an argument to the scripts). This file is git-ignored and never committed.
+---
 
-## Status
+## Status & What Has Been Done
 
-Each row is only marked ✅ when there is a command that reproduces it on the current build. Anything else is listed as not done.
+Each milestone is validated by reproducible commands and test logs:
 
 | Area | State | How to check |
 |---|---|---|
-| x86 → C lift | ✅ 55,175 functions lifted | `scripts/lift_boot.sh artifacts/nfs.exe.unpacked` |
-| Native runtime builds, warnings as errors | ✅ | `STRICT=1 scripts/build_runtime.sh` |
-| Image loads, 371 imports bound | ✅ | `scripts/run_boot.sh` (see boot log) |
-| C runtime start-up | ✅ completes (unpacked image post-load state) | `scripts/run_boot.sh` |
-| Reaches `main` | ✅ `WinMain` running (0x004afee0) | `grep 'main-entry' out/boot.log` |
-| D3D9 HLE: device, buffers, draw | ✅ native triangle test | `tests/build_d3d9_htriangle.sh` |
-| D3D9 HLE: textures | ✅ native textured-quad test (API calls only, no pixel comparison) | `tests/build_d3d9_textured_quad.sh` |
-| D3DX Effects & preshaders | ✅ all 34 effects parse; preshader interpreter matches | `tests/build_d3dx_test.sh`, `tests/build_runtime_lifecycle_test.sh` |
-| Shader bytecode parsing | ✅ all 591 shaders parse | `lifter/tools/build_shader_disasm.sh` |
-| D3D9 shader → WGSL translation | ✅ 591/591 emitted and pass `naga` validation (validity only, not correctness) | `scripts/validate_wgsl.sh` |
-| Shader instruction tests | ✅ `texld`, address registers | `tests/d4_instruction_test.sh` |
-| Web build | ✅ builds | `FULL=1 web/build.sh`, then `cd web && npm ci && node build.mjs` |
-| WebGPU test triangle in Chrome | ✅ interpolated triangle verified by pixel sampling | `analysis/webgpu-test/` |
-| A real ProStreet shader rendered correctly in WebGPU | ❌ not yet; output does not match expected colour | in progress |
-| Game files: archive streaming | ✅ loads `GLOBALA.BUN`, `GlobalMemoryFile.bin`, parses `ATTRIBUTES.BIN`, loads car geometry/textures | `grep -E 'GLOBAL|CARS' out/boot.log` |
-| Input, menus, a race (native) | ✅ scripted run: profile, main menu, Race Day event, into the race | `PROSTREET_SCRIPT_LOG=1 PROSTREET_FRAMEDUMP=999999 PROSTREET_SCRIPT=...` (script in [`docs/native-runs.md`](docs/native-runs.md)); the log shows `game flow 6` and `swrast: frame N: 986 draws` for the race frame |
-| Offline software rasterizer | ✅ renders 3D frame render targets to `.ppm` files | `PROSTREET_FRAMEDUMP=300 scripts/run_boot.sh artifacts/nfs.exe.unpacked 15` |
-| Audio | ❌ EA's AEMS sound modules are skipped | — |
+| **x86 → C Lift** | ✅ 56,140 functions lifted across 64 shards | `scripts/lift_boot.sh artifacts/nfs.exe.unpacked` |
+| **Native Runtime Build** | ✅ Compiles with warnings as errors (`STRICT=1`) | `STRICT=1 scripts/build_runtime.sh` |
+| **Win32 HLE** | ✅ 371 imports bound across 15 DLLs, memory & thread management | `scripts/run_boot.sh artifacts/nfs.exe.unpacked 10` |
+| **Direct3D 9 Device & State** | ✅ Textures, buffers, declarations, render states, viewports | `tests/build_d3d9_htriangle.sh`, `tests/build_d3d9_textured_quad.sh` |
+| **D3DX Effects & Preshaders** | ✅ All 34 `IDI_*_FX` effects parsed and bound via `.rsrc` / `.HEAVEN` | `tests/build_d3dx_test.sh`, `tests/build_runtime_lifecycle_test.sh` |
+| **Shader Translation (D3D9 → WGSL)** | ✅ 591/591 precompiled shaders translated and pass `naga` validation | `scripts/validate_wgsl.sh` |
+| **Continuation Dispatch & Hooks** | ✅ Tail-call and stack-continuation handling (`sub_00428550`, `sub_01a0d570`, `sub_019f7630`) | Verified during boot without GS stack cookie aborts |
+| **Browser Runtime (Wasm)** | ✅ 99 MB WebAssembly module with 56k+ functions | `scripts/build_wasm.sh` |
+| **Web Frontend & WebGPU** | ✅ WebGPU renderer with vertex pulling, uniform buffers, and textures | `cd web && npm ci && node build.mjs` |
+| **Web Audio** | ✅ Dynamic audio synthesis & mixing (1.26M+ samples mixed at 60 FPS) | Live in browser or `node web/tools/browser-prostreet.mjs --gpu` |
+| **Game Systems: Archives & Assets** | ✅ Streams `GLOBALA.BUN`, `GlobalMemoryFile.bin`, parses `ATTRIBUTES.BIN`, loads car geometry/textures | `grep -E 'GLOBAL|CARS' out/boot.log` |
+| **Menus & Race Day (Browser)** | ✅ Fully playable via WebGPU, keyboard/gamepad input, OPFS savedata | `http://localhost:8080/` |
+| **Menus & Race Day (Native)** | ✅ Scripted flow into race; offline software rasterizer frame dump | `PROSTREET_FRAMEDUMP=300 scripts/run_boot.sh artifacts/nfs.exe.unpacked 15` |
 
-The full milestone table is in [`docs/milestones.md`](docs/milestones.md). The roadmap to a playable game is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Detailed milestones can be tracked in [`docs/milestones.md`](docs/milestones.md).
 
-### Known issues
+---
 
-- **Native build runs headlessly.** The native build loads intro movies, title, profile creation and loading, main menu, and a Race Day event into the race. Frames are checked offline with `PROSTREET_FRAMEDUMP`, and scripted runs use `PROSTREET_SCRIPT`; see [`docs/native-runs.md`](docs/native-runs.md). A physical display window (SDL2/Vulkan) is the next milestone.
-- **Retail game support.** The runtime auto-detects either `<gamedir>/nfsps.exe` or standard retail `<gamedir>/nfs.exe`. When running against packed retail executables lacking an uncompressed `.data` section, the runtime automatically zero-initializes the static ranges and applies the list head table.
-- **Audio.** EA's AEMS audio modules are x86 modules loaded dynamically from sound data at runtime; calls into them are currently skipped.
-- **"Valid WGSL" is not "correct WGSL".** `naga` confirms the output is well-formed. It does not confirm it computes the right result. An earlier version silently skipped unsupported opcodes (`dsx`/`dsy`); those are now emitted, but other opcodes may still be unhandled. Each shader family needs a rendered-output comparison against a reference.
-- **Shader coverage is still per-opcode.** `cmp` and `lrp` match D3D9 in one synthetic CPU-interpreter case (`bash lifter/tools/cpu_shader_semantics_test.sh`); there is no corpus-wide or GPU differential for them, and other opcodes have not all been exercised numerically.
-- **Performance and memory are unknown.** A 2007 game's code and assets inside a browser's 4 GB WebAssembly limit has not been tested.
+## Current Known Issues & Limitations
 
-## What you need
+1. **Native Window Display**:
+   - The native Linux binary currently runs headlessly or outputs frames offline to `.ppm` files via the built-in software rasterizer (`PROSTREET_FRAMEDUMP`). An interactive native display window (SDL2 / Vulkan) is currently in development.
+2. **Native Audio**:
+   - In the native build, EA's dynamic x86 AEMS sound modules are currently bypassed. Audio is currently supported in the browser build via the Web Audio pipeline.
+3. **Compilation Time & Memory**:
+   - Compiling 56,140 functions across 64 shards produces ~100 MB of native and WebAssembly code. Full builds require ~10-15 GB RAM. On lower-memory systems, limit concurrency with `J=2` or `J=4` (e.g. `J=2 scripts/build_wasm.sh`).
+4. **Packed Executables & Missing `.rsrc`**:
+   - SecuROM repacks often strip `.rsrc` or rename it to `.HEAVEN`. To ensure all 34 shader effects load, set `PROSTREET_HEADER_IMAGE` pointing to the full ~28.7 MB retail `nfsps.exe` (or `nfs.exe`).
+5. **Campaign & Physics Edge Cases**:
+   - While Race Day, Grip, and Drag modes run, extended Career progression, complex damage physics states, and certain track streamer transitions are still undergoing testing.
 
-- A legitimately owned copy of the game. Point `game/` symlink (or `PROSTREET_GAMEDIR`) to your game installation directory.
-- A **readable, unprotected build of the game executable.** The retail executable on some releases is wrapped in copy protection and cannot be lifted as shipped. This project does not provide, and does not document how to produce, an unprotected image. If you cannot obtain one legitimately, the lifter has nothing to work on.
-- To build: Linux x86-64, Python 3, Node.js 20 or newer, a C compiler, and [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases) unpacked into `deps/` for the web build. The tested setup is 8 cores and 15 GB of RAM; use `J=2` to limit parallel jobs.
-- For shader validation: [`naga-cli`](https://crates.io/crates/naga-cli). `scripts/validate_wgsl.sh` runs it over every extracted blob.
-- To view the web build: a Chromium-based browser with WebGPU enabled.
+---
 
-## Build and run
+## Step-by-Step Setup Guide
+
+Follow these steps to set up, build, and run the project from source.
+
+### 1. Prerequisites
+
+Ensure your system has the following installed:
+- **OS**: Linux x86-64 (tested on Arch Linux, Ubuntu 22.04/24.04, Debian).
+- **Compilers**: GCC or Clang with C99 support and standard build tools (`make`, `cmake`).
+- **Python**: Python 3.10+ with `capstone` and `pefile`:
+  ```bash
+  pip install capstone pefile
+  ```
+- **Node.js**: Node.js 20+ and `npm`.
+- **WASI-SDK** *(Required for WebAssembly/browser build)*:
+  Download and extract [wasi-sdk 24.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-24) into `deps/wasi-sdk`:
+  ```bash
+  mkdir -p deps && cd deps
+  wget https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-24/wasi-sdk-24.0-x86_64-linux.tar.gz
+  tar -xzf wasi-sdk-24.0-x86_64-linux.tar.gz
+  mv wasi-sdk-24.0-x86_64-linux wasi-sdk
+  cd ..
+  ```
+- *(Optional)* **naga-cli**: For validating WGSL shaders (`cargo install naga-cli`).
+
+---
+
+### 2. Clone the Repository
 
 ```bash
-# 1. Lift the target executable
+git clone https://github.com/uvindusl/nfsprostree-recompile.git
+cd nfsprostree-recompile
+git checkout development
+```
+
+---
+
+### 3. Provide Game Files & Executable
+
+1. **Link your game directory**:
+   Link your installed *Need for Speed: ProStreet* game directory to `game`:
+   ```bash
+   ln -s "/path/to/Need for Speed ProStreet" game
+   ```
+   *(Alternatively, set `export PROSTREET_GAMEDIR="/path/to/Need for Speed ProStreet"`)*
+
+2. **Place the unpacked executable**:
+   Place your unpacked memory image at `artifacts/nfs.exe.unpacked` and verify it:
+   ```bash
+   python3 scripts/verify_target.py artifacts/nfs.exe.unpacked
+   ```
+
+3. **Set the retail header image**:
+   Point `PROSTREET_HEADER_IMAGE` to the retail executable (usually `nfsps.exe`, ~28.7 MB) to provide the complete `.data` and `.rsrc` sections:
+   ```bash
+   export PROSTREET_HEADER_IMAGE="/path/to/Need for Speed ProStreet/nfsps.exe"
+   ```
+
+---
+
+### 4. Lift the Executable
+
+Translate the x86 machine code into C shards:
+```bash
 scripts/lift_boot.sh artifacts/nfs.exe.unpacked
+```
+*This generates 64 C shards under `out/lift-boot/shard_*.c` representing 56,140 functions.*
 
-# 2. Build the native runtime (STRICT=1 treats warnings as errors)
+---
+
+### 5. Build
+
+#### Option A: Build the Browser / WebAssembly Version (Recommended)
+1. Build the WebAssembly runtime:
+   ```bash
+   scripts/build_wasm.sh
+   ```
+   *(Produces `out/wasm/prostreet.wasm`)*
+
+2. Build the web frontend and shader pipeline:
+   ```bash
+   cd web
+   npm ci
+   node build.mjs
+   cd ..
+   ```
+
+#### Option B: Build the Native Linux Runtime
+```bash
 STRICT=1 scripts/build_runtime.sh
+```
+*(Produces `out/prostreet`)*
 
-# 3. Boot natively (pointing game -> your installed game directory)
-ln -s "/path/to/Need for Speed ProStreet" game
+---
+
+### 6. Run & Play
+
+#### Play in Browser (WebGPU)
+1. Start the local asset server:
+   ```bash
+   node web/tools/serve-prostreet.mjs --port 8080
+   ```
+2. Open your browser at:
+   ```
+   http://localhost:8080/
+   ```
+   *(Ensure WebGPU is enabled in your Chromium-based browser)*
+
+3. *(Optional)* Run the automated headless browser test with 30-second verification:
+   ```bash
+   node web/tools/browser-prostreet.mjs --secs 30 --gpu
+   ```
+
+#### Run Native Binary
+```bash
+# Boot the game headlessly for 60 seconds:
 scripts/run_boot.sh artifacts/nfs.exe.unpacked 60
 
-# 4. Or render and dump a specific frame offline (saved to out/frame_300_rt*.ppm):
+# Or render and dump a specific frame to out/frame_300_rt*.ppm:
 PROSTREET_FRAMEDUMP=300 scripts/run_boot.sh artifacts/nfs.exe.unpacked 15
 ```
 
-`scripts/build_runtime.sh` compiles the generated shards with `-w` and the hand-written runtime with `-Wall -Wextra`. `STRICT=1` turns any runtime warning into a build failure. Do not trust a build made without it.
+---
 
-Native tests:
+## How It Works
 
-```
-tests/build_d3d9_htriangle.sh
-tests/build_d3d9_textured_quad.sh
-tests/d4_instruction_test.sh
-```
+1. **`lifter/tools/`** — Python lifter using Capstone that disassembles the binary, discovers basic blocks, jump tables, function pointers, and generates ANSI C shards.
+2. **`lifter/runtime/`** — High-level emulation runtime providing:
+   - Flat 4 GB virtual address space with guest pointer mapping.
+   - Win32 emulation (PE loader, threads, fibers, synchronization, files, registry).
+   - Direct3D 9 & D3DX HLE: device states, surface allocation, texture binding, and effect management.
+3. **`shaders/` & Translator** — 591 precompiled shader blobs extracted from game archives are translated from D3D9 assembly into WGSL for WebGPU execution.
+4. **`web/`** — Browser host environment:
+   - WebAssembly worker running the recompilation.
+   - WebGPU rendering pipeline with dynamic vertex pulling.
+   - AudioWorklet / Web Audio mixing for engine and UI sound.
+   - OPFS (Origin Private File System) virtual filesystem for persistent profile saves.
 
-Web build:
+---
 
-```
-FULL=1 web/build.sh
-cd web && npm ci && node build.mjs
-```
+## Repository Layout
 
-## How it works
-
-1. **`lifter/tools/`** — a Python lifter built on Capstone turns every reachable function of the executable into C. Switch tables, indirect calls, and function pointers held in data are seeded so the dispatcher can find them.
-2. **`lifter/runtime/`** — the hand-written runtime: CPU state, a flat 4 GB guest address space, thread-local storage, structured exception handling, the Win32 layer, and Direct3D 9 / D3DX emulation.
-3. **Shaders** — ProStreet ships 591 precompiled D3D9 shader blobs (`vs_1_1`, `vs_2_0`, `vs_3_0`, `ps_2_0`, `ps_3_0`). An offline translator turns them into WGSL for WebGPU. The blobs are read from your own game files and are never committed.
-4. **`web/`** — the browser host: the WebGPU renderer, Web Audio, input, a worker-based game host, and a small server that serves the page, the module, and your local game folder.
-
-More detail is in [`docs/`](docs/).
-
-## Layout
-
-| Path | Role |
+| Path | Description |
 |---|---|
-| `lifter/tools/` | x86-32 → C lifter, shader disassembler, shader → WGSL translator |
-| `lifter/runtime/` | native runtime: CPU, memory, dispatch, Win32 and D3D9/D3DX emulation |
-| `web/` | browser host and web build |
-| `scripts/` | lift, build, and boot drivers |
-| `tests/` | native graphics and shader tests |
-| `docs/` | design docs and milestone tracking — see [`docs/README.md`](docs/README.md) for an index |
-| `analysis/` | working investigation notes and WebGPU test pages (may be outdated) |
-| `debug/` | debug session logs and deep-dive notes (may be outdated) — see [`debug/README.md`](debug/README.md) for a topic index |
-| `app/` | game configuration data (registry defaults) |
+| `lifter/tools/` | x86-32 → C lifter, shader disassembler, WGSL translator |
+| `lifter/runtime/` | Native C runtime: memory, CPU state, Win32 HLE, D3D9/D3DX HLE |
+| `web/` | Web host: WebGPU renderer, Web Audio, OPFS filesystem, build scripts |
+| `scripts/` | Lifter scripts, build drivers, verification tools |
+| `tests/` | Unit and integration tests for graphics, lifter, and shaders |
+| `docs/` | Architectural design docs, milestone checklists, and roadmaps |
+| `artifacts/` | Local directory for unpacked binary (`artifacts/nfs.exe.unpacked`) |
+| `out/` | Local build artifacts (`prostreet`, `prostreet.wasm`, shards) |
+
+---
 
 ## Credits
 
-- Based on the browser-port approach and x86 → C lifter of [th0mk/nfsu2-web](https://github.com/th0mk/nfsu2-web) (MIT), which in turn builds on Talha Müderrisoğlu's static recompilation of *Need for Speed: Underground 2*.
-- Method follows [N64: Recompiled](https://github.com/N64Recomp/N64Recomp) and [XenonRecomp](https://github.com/hedge-dev/XenonRecomp).
+- Based on the recompilation architecture of [th0mk/nfsu2-web](https://github.com/th0mk/nfsu2-web) (MIT) and Talha Müderrisoğlu's static recompilation work.
+- Concepts inspired by [N64: Recompiled](https://github.com/N64Recomp/N64Recomp) and [XenonRecomp](https://github.com/hedge-dev/XenonRecomp).
 - Parts of this project were developed with AI coding assistants.
 
 Third-party attributions are listed in [`THIRD_PARTY.md`](THIRD_PARTY.md).

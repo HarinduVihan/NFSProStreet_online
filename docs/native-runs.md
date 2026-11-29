@@ -30,6 +30,7 @@ scripts/run_boot.sh /path/to/nfs.exe.unpacked 300
 | `key=200[:H]`, `key=200+205:H` | hold one to three DirectInput scan codes for H frames (default 6) |
 | `text=PLAYER` | type it (WM_CHAR) |
 | `frames=N` | wait N frames |
+| `ai[=N]` | hand player N's car (default 0) to the game's AI driver (its `ForceAIControl`, `sub_006ea6f0`), so a race drives itself |
 | `dump` | render the next frame in software (needs `PROSTREET_FRAMEDUMP=999999`) |
 
 `PROSTREET_SCRIPT_LOG=1` logs every change of the package with control and of the dialog.
@@ -47,6 +48,19 @@ wait=FEHubOnline.fng,tap=28:!FEHubOnline.fng,wait=FeEventMatchup.fng:4000,
 frames=120,tap=28:!FeEventMatchup.fng,frames=700,key=200:90,dump
 ```
 
+To drive the race to its end, replace the last line's `frames=700,key=200:90,dump` with `frames=700,ai,frames=600,dump,frames=1800,dump,frames=3600,dump`. The AI drives the player's car around the circuit; in a checked run the race ended near frame 18900, and the next event's `FeEventMatchup.fng` took control at frame 19016 (`PROSTREET_SCRIPT_LOG=1` shows it).
+
+To drive the whole Race Day, replace that last line with this block once per event (a script holds up to 256 steps). After each race, `FeEventMatchup.fng` shows the result, `FePostRaceRewards.fng` the rewards, and `FEHubOnline.fng` the Race Day hub, which starts the next event:
+
+```
+wait=FEHubOnline.fng:8000,tap=28:!FEHubOnline.fng:3000,wait=FeEventMatchup.fng:4000,
+frames=120,tap=28:!FeEventMatchup.fng:3000,frames=700,ai,wait=FeEventMatchup.fng:15000,
+frames=120,tap=28:!FeEventMatchup.fng:3000,wait=FePostRaceRewards.fng:3000,frames=200,
+tap=28:!FePostRaceRewards.fng:3000,
+```
+
+In a checked run, three events in a row went through all of it (races ended at frames 18994, 30186 and 41414), and the run went on without faults to frame 102300.
+
 Without a profile (no `./savedata`), the game opens the first-run flow: "Create a new Alias?", the autosave notices, the Alias name, driver aids and the sponsor notice. This script answers YES, names the Alias `PLAYER` and ends at the main menu (frame 12462 in a checked run). The steps are frame-timed because the dialogs keep the same package (`FeDialog.fng`) in control:
 
 ```
@@ -59,7 +73,19 @@ The profile is then saved in `./savedata/NFS ProStreet/` (`ALIAS_PLAYER`, `CAREE
 
 ## Frames
 
-`PROSTREET_FRAMEDUMP=N` renders frame N with the software rasteriser (`lifter/runtime/swrast.c`) and writes each render target to `out/frame_N_rt*.ppm`. The last target is the composed frame. `_LOG=1` adds per-draw details. The rasteriser exists to check rendering offline; it is not a display.
+`PROSTREET_FRAMEDUMP=N` renders frame N with the software rasteriser (`lifter/runtime/swrast.c`) and writes each render target to `out/frame_N_rt*.ppm`. The last target is the composed frame. `_LOG=1` adds per-draw details: where each draw lands on the screen (its NDC bounding box), the size of its POSITION data, its triangles and the pixels it wrote, which finds a draw that is drawn but hidden. The rasteriser exists to check rendering offline; it is not a display.
+
+## Audio module banks (AEMS)
+
+EA's sound library loads "module banks" from the sound data: relocatable x86 code and data that it copies into memory and resolves itself (`sub_008b9e60`, `sub_008b9bf0`). A resolved bank depends only on the address it sits at, so `lifter/runtime/aems.c` pins every bank to a fixed address in `0x6c000000-0x6ff00000` (the address comes from a hash of the bank's bytes) and the bank's code is lifted ahead of time like the image's:
+
+1. Run with `PROSTREET_AEMS_DUMP=1`. Each bank is written to `out/aems/bank_<hash>_<base>.bin` and listed in `out/aems/banks.txt`; every call that reaches a bank address with no lifted function is added to `out/aems/seeds.txt` as bank hash and offset.
+2. `scripts/lift_aems.py` lifts those entry points (and what they call directly) into `out/lift-aems/`, with a table of the banks' addresses.
+3. `scripts/build_runtime.sh` compiles `out/lift-aems/` when it exists. The next run pins each known bank at its recorded address, and dispatch runs the lifted functions; a call to a bank function that is still unlifted is skipped and logged (`foreign code: call to an unlifted AEMS bank`) and lands in `seeds.txt` for the next lift.
+
+A few rounds of run and lift cover what a script reaches; the Race Day script loads about 20 banks and reaches about 25 entry points. Some banks change from run to run (the same slot held five different banks in five runs, likely the opponents' car sounds), so a new one can still show up as unlifted. Everything in `out/aems/` and `out/lift-aems/` is game data and stays out of git. `PROSTREET_AEMS_LOG=1` logs each bank without dumping; `PROSTREET_AEMS_PIN=0` leaves banks where the game puts them.
+
+`PROSTREET_WAVDUMP=1` appends what the mixer writes into each DirectSound buffer to `out/audio/dsbuf_<buffer>.pcm` (format in the `.txt` next to it). The first non-silent write is logged either way (`audio: first non-silent mix ...`).
 
 ## Switches
 
@@ -69,7 +95,7 @@ The profile is then saved in `./savedata/NFS ProStreet/` (`ALIAS_PLAYER`, `CAREE
 | `PROSTREET_TEXT=9000:PLAYER` | frame-timed typing |
 | `PROSTREET_CALLCHK=log\|off` | callee returned elsewhere: follow it (default), only report, or ignore |
 | `PROSTREET_FOREIGN=stop` | stop at calls into heap code (AEMS audio modules) instead of skipping them |
-| `PROSTREET_AUDIO_VOICES=1` | run EA's voice module chains (they fault until AEMS modules are lifted) |
+| `PROSTREET_AUDIO_VOICES=0` | silence every voice (the stand-in for EA's voice module chains used before they ran) |
 | `PROSTREET_GAMEFIXES=0` | turn off the fixes for bugs in the original game (`gamefixes.c`) |
 | `PROSTREET_ATTR_GUARD=1` | main's attribute-tree stand-ins (off: the lifted code loads it) |
 | `PROSTREET_HDFONT=0` | no HD-font-pack glyph correction |
@@ -79,9 +105,11 @@ The profile is then saved in `./savedata/NFS ProStreet/` (`ALIAS_PLAYER`, `CAREE
 | `PROSTREET_WATCH_VAL=0xADDR` | report each change of a guest word |
 | `PROSTREET_TEXDUMP=N` | dump the textures effects bind in frame N |
 | `PROSTREET_COMTRACE=1` | trace COM calls |
+| `PROSTREET_UVSCALE_FIX=0` | no stand-in for the car effects' `cfScaleUVs` (0 hides the tyres and flattens the rims, `d3dx_effect.c`) |
+| `PROSTREET_GPUREC=out/x.gpurec` | write the GPU command stream to a file, for frames `PROSTREET_GPUREC_FRAMES=A-B` (`webgpu-plan.md`) |
 
 ## Known limits
 
-- **No sound from EA's AEMS modules.** They are x86 code loaded from the sound data at run time. Calls into them are skipped and logged.
+- **Audio is mixed but not played.** The AEMS banks run as lifted code (see above), EA's voice chains run, and the mixer writes sound into its DirectSound buffers through the menus and a Race Day race (`PROSTREET_WAVDUMP=1`), but nothing plays it: audio output belongs to the platform layer (`docs/parallel-work.md`).
 - **No display window.** Frames are checked offline.
 - **The process dump carries the dumped session's state.** Each crash so far has been a stale static, a SecuROM call shape the lifter did not know, or a Windows stand-in. `boot.c` documents every range it resets and why.

@@ -1105,8 +1105,8 @@ onmessage = async (e: MessageEvent<Init | { t: 'save-ready' } | { t: 'give'; por
       try { cacheDir = await opfs.getDirectoryHandle(CACHE_DIR, { create: true }); } catch { cacheDir = null; }
     }
     await loadManifest();
-    fds.set(3, { mount: 'data', kind: 'dir', path: '', pos: 0, append: false, node: dataRoot, preopen: '/data' });
-    fds.set(4, { mount: 'save', kind: 'dir', path: '', pos: 0, append: false, dh: saveRoot, preopen: '/save' });
+    fds.set(3, { mount: 'data', kind: 'dir', path: '', pos: 0, append: false, node: dataRoot, preopen: cfg.dataPreopen ?? '/data' });
+    fds.set(4, { mount: 'save', kind: 'dir', path: '', pos: 0, append: false, dh: saveRoot, preopen: cfg.savePreopen ?? '/save' });
     fds.set(5, { mount: 'dev', kind: 'dir', path: '', pos: 0, append: false, preopen: '/dev' });
     me.postMessage({ t: 'io-ready', files: inoNext });
     void serve();

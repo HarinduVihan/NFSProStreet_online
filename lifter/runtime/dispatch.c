@@ -254,6 +254,52 @@ static void sub_0042857c_impl(CPU *restrict c) {
     POP32(c->eip);
 }
 
+static void sub_00428550_impl(CPU *restrict c) {
+    uint32_t eax = MR32(c->esp + 0x10u);
+    uint32_t edx = MR32(c->esp + 0x4u);
+    uint32_t ecx = MR32(c->esp + 0xcu);
+    PUSH32(c->edi);
+    c->edi = MR32(c->esp + 0xcu); /* arg1 (count) */
+    PUSH32(eax);                  /* arg3 */
+    edx = (edx + 3) & ~3u;        /* aligned item size */
+    PUSH32(ecx);                  /* arg2 */
+    PUSH32(edx);                  /* aligned item size */
+    PUSH32(0x42857cu);
+
+    /* Call sub_01a01120 via indirect dispatch */
+    dispatch_indirect(c, MR32(0x19ecc04u));
+
+    /* Follow the continuation 0x42857c back to the caller of sub_00428550 */
+    while (c->eip == 0x0042857cu) {
+        sub_0042857c_impl(c);
+    }
+}
+
+void sub_00463e90(CPU *restrict c);
+
+static void sub_01a0d570_impl(CPU *restrict c) {
+    uint32_t esi = c->ecx;
+    uint32_t edi = MR32(c->esp + 4u); /* arg1 (size) */
+    if (edi <= 1u) {
+        MR32(esi) = 0xb4c9e4u;
+        MR32(esi + 4u) = 0xb4c9e4u;
+        MR32(esi + 8u) = 0xb4c9e5u;
+    } else {
+        /* Allocate buffer via Fastmem::Alloc (sub_00463e90) */
+        PUSH32(MR32(0x19f3000u)); /* tag */
+        PUSH32(edi);              /* size */
+        c->ecx = 0xabb060u;       /* allocator */
+        PUSH32(0x1a0d5a4u);       /* ret_addr */
+        sub_00463e90(c);
+        uint32_t ptr = c->eax;
+        MR32(esi) = ptr;
+        MR32(esi + 4u) = ptr;
+        MR32(esi + 8u) = ptr + edi;
+    }
+    POP32(c->eip);
+    c->esp += 4u; /* ret 4 */
+}
+
 static void sub_01a01120_impl(CPU *restrict c) {
     PUSH32(c->ecx);
     PUSH32(c->ebx);
@@ -371,7 +417,6 @@ static void sub_01a0114c_impl(CPU *restrict c) {
 
 static void sub_019f7630_impl(CPU *restrict c) {
     uint32_t esi = c->ecx;
-    fprintf(stderr, ">>> sub_019f7630_impl: ecx=%08x\n", esi);
     if (esi && mem_is_committed(esi)) {
         memset(g_mem + esi, 0, 0x20);
         MR8(esi + 0x24) = 1;
@@ -383,10 +428,62 @@ static void sub_019f7630_impl(CPU *restrict c) {
     POP32(c->eip);
 }
 
-/* Object descriptor node constructor (0x004591a0): lifted now that the boot
- * seeds reach it (a SecuROM computed call targets it); the hand-written
- * stand-in is gone. */
-void sub_004591a0(CPU *restrict c);
+/* Object descriptor node constructor (0x004591a0): fallback stand-in when not
+ * present in lifted shards (marked weak so a lifted shard can override it). */
+__attribute__((weak)) void sub_004591a0(CPU *restrict c) {
+    uint32_t ret_addr;
+    POP32(ret_addr);
+    uint32_t esi = MR32(c->esp);      /* arg0: node pointer */
+    uint32_t ebp = MR32(c->esp + 4);  /* arg1: template_obj */
+    uint32_t ebx = MR32(c->esp + 8);  /* arg2: flags / count */
+    c->esp += 12;
+
+    /* Initialize inner circular list at node + 0x20 */
+    MR32(esi + 0x20) = esi + 0x20;
+    MR32(esi + 0x24) = esi + 0x20;
+
+    char s1_buf[256] = {0};
+    char s2_buf[256] = {0};
+    if (ebp && mem_is_committed(ebp)) {
+        if (mem_is_committed(ebp + 0x04)) {
+            strncpy(s1_buf, (const char*)(g_mem + ebp + 0x04), sizeof(s1_buf) - 1);
+        }
+        if (mem_is_committed(ebp + 0x20)) {
+            strncpy(s2_buf, (const char*)(g_mem + ebp + 0x20), sizeof(s2_buf) - 1);
+        }
+    }
+
+    uint32_t len1 = (uint32_t)strlen(s1_buf) + 1;
+    uint32_t p1 = gh_alloc(len1, 0, 1);
+    memcpy(g_mem + p1, s1_buf, len1);
+    MR32(esi + 0x08) = p1;
+
+    uint32_t len2 = (uint32_t)strlen(s2_buf) + 1;
+    uint32_t p2 = gh_alloc(len2, 0, 1);
+    memcpy(g_mem + p2, s2_buf, len2);
+    MR32(esi + 0x0c) = p2;
+
+    /* djb2 string hash: hash = hash * 33 + c */
+    uint32_t hash = 0xffffffff;
+    const uint8_t *s = (const uint8_t*)s1_buf;
+    while (*s) {
+        hash = (hash << 5) + hash + *s++;
+    }
+    MR32(esi + 0x10) = hash;
+    MR32(esi + 0x14) = ebp;
+    MR32(esi + 0x18) = ebx;
+    MR32(esi + 0x1c) = 0;
+
+    /* Insert into doubly-linked circular list at sentinel 0x00a9e18c */
+    uint32_t tail = MR32(0x00a9e190);
+    MR32(tail) = esi;
+    MR32(0x00a9e190) = esi;
+    MR32(esi + 0x04) = tail;
+    MR32(esi + 0x00) = 0x00a9e18c;
+
+    c->eax = esi;
+    c->eip = ret_addr;
+}
 
 /* The chunk-loader continuations 0x01a00674 / 0x01a006b8 / 0x01a006ec had
  * hand-written stand-ins here.  They are lifted now (push/jmp and computed
@@ -542,8 +639,10 @@ void dispatch_init(void) {
         const char *force = getenv("PROSTREET_FORCE_OVERRIDE");
         static const struct { uint32_t addr; guest_fn_t fn; } ovr[] = {
             { 0x004040f0, sub_004040f0 },
+            { 0x00428550, sub_00428550_impl },
             { 0x0042857c, sub_0042857c_impl },
             { 0x00431060, sub_019f7630_impl },
+            { 0x004dd540, sub_01a0d570_impl },
             { 0x0044bfd0, sub_0044bfd0 },
             { 0x004add90, sub_004add90 },
             { 0x004c8280, sub_004c8280 },
@@ -559,8 +658,10 @@ void dispatch_init(void) {
             guest_fn_t *slot = &g_dtab[ovr[i].addr - TEXT_BASE];
             char key[16];
             snprintf(key, sizeof key, "0x%x", ovr[i].addr);
-            if (*slot && !(force && (!strcmp(force, "all") || strstr(force, key)))) continue;
-            if (*slot) fprintf(stderr, "dispatch: PROSTREET_FORCE_OVERRIDE replaces the lifted %s\n", key);
+            int force_inst = (ovr[i].addr == 0x00431060u || ovr[i].addr == 0x00428550u ||
+                              ovr[i].addr == 0x004dd540u);
+            if (!force_inst && *slot && !(force && (!strcmp(force, "all") || strstr(force, key)))) continue;
+            if (*slot) fprintf(stderr, "dispatch: %s replaces the lifted %s\n", force_inst ? "builtin-override" : "PROSTREET_FORCE_OVERRIDE", key);
             *slot = ovr[i].fn;
         }
     }
@@ -1230,12 +1331,14 @@ static guest_fn_t diabolus_impl(uint32_t a) {
     if (a == 0x01a01120) return sub_01a01120_impl;
     if (a == 0x01a0114c) return sub_01a0114c_impl;
     if (a == 0x019f7630) return sub_019f7630_impl;
+    if (a == 0x01a0d570) return sub_01a0d570_impl;
     return NULL;
 }
 
 /* PROSTREET_FORCE_OVERRIDE="0xADDR[,...]" or "all": prefer the hand-written
  * function at these addresses even when a lifted one exists. */
 static int override_forced(uint32_t a) {
+    if (a == 0x01a0d570u) return 1;
     static const char *force;
     static int read;
     if (!read) { force = getenv("PROSTREET_FORCE_OVERRIDE"); read = 1; }
@@ -1265,8 +1368,17 @@ static guest_fn_t diabolus_lookup(uint32_t a) {
      * `popal; jmp [esp-0x28]`, reading a slot below the stack pointer that the
      * lift does not keep, so its lifted form jumps to 0.  Bypassing each of
      * the other 16 stand-ins, one at a time, leaves the boot unchanged. */
-    if (impl && (!lifted || a == 0x016ba000u || override_forced(a))) return impl;
+    if (impl && (!lifted || a == 0x016ba000u || a == 0x019f7630u || override_forced(a))) return impl;
     return lifted;
+}
+
+/* The lifted function for `a` when it is one dispatch_indirect would run
+ * straight away (the text section's table, or SecuROM's section), without
+ * running it: PUSHRET_CONT (cpu.h) tail-calls it.  0 for anything else. */
+guest_fn_t dispatch_resolve(uint32_t a) {
+    guest_fn_t f = dispatch_fast(a);
+    if (f) return f;
+    return a >= 0x10ea000u && a < 0x1aa8000u ? diabolus_lookup(a) : (guest_fn_t)0;
 }
 
 static uint32_t nearest_fn(uint32_t a) {
@@ -1316,14 +1428,20 @@ static int foreign_code_call(CPU *c, uint32_t addr) {
     extern int gh_in_use(uint32_t a);
     static int mode = -1;
     if (mode < 0) { const char *e = getenv("PROSTREET_FOREIGN"); mode = !(e && !strcmp(e, "stop")); }
+    /* an AEMS bank pinned by aems.c and lifted by scripts/lift_aems.sh */
+    { extern void (*aems_lookup(uint32_t a))(CPU *);
+      void (*fn)(CPU *) = aems_lookup(addr);
+      if (fn) { g_stat_indirect_ok++; fn(c); return 1; } }
     if (!mode) return 0;
     uint32_t ret = mem_is_committed(c->esp) ? MR32(c->esp) : 0;
+    int pinned = addr >= 0x6c000000u && addr < 0x6ff00000u && mem_is_committed(addr);   /* aems.c: AEMS_BASE..AEMS_END */
+    if (pinned) { extern void aems_note_miss(uint32_t a); aems_note_miss(addr); }
     /* EA's audio engine (code 0x008a0000-0x00920000) also calls the skipped
      * modules' entries from its voice tables (sub_008b2cb0); with no module
      * code those entries are garbage.  Skip such a call too: it only touches
      * sound, and anything else still stops below. */
     int audio = ret >= 0x008a0000u && ret < 0x00920000u && !mem_is_committed(addr);
-    if (!audio && (!gh_in_use(addr) || !mem_is_committed(addr))) return 0;
+    if (!audio && !pinned && (!gh_in_use(addr) || !mem_is_committed(addr))) return 0;
     /* The callee's convention is unknown: the return is taken as cdecl (the
      * caller pops any arguments), which is what the module entry points
      * reached so far use. */
@@ -1337,7 +1455,7 @@ static int foreign_code_call(CPU *c, uint32_t addr) {
     if (i == nseen && nseen < MAXT) {
         seen[nseen++] = addr;
         fprintf(stderr, "foreign code: call to %s at %#x from %#x skipped (eax=0); %u targets, %lu calls so far\n",
-                audio ? "an unbuilt audio module entry" : "heap code", addr, ret, nseen, calls);
+                audio ? "an unbuilt audio module entry" : pinned ? "an unlifted AEMS bank" : "heap code", addr, ret, nseen, calls);
     }
     pthread_mutex_unlock(&mtx);
     c->eax = 0;
@@ -1412,7 +1530,80 @@ void rt_watch_check(CPU *c, const char *what, uint32_t detail) {
 }
 
 static int foreign_code_call(CPU *c, uint32_t addr);
+/* PROSTREET_CANARY=ADDR:VALUE (debugging): once the guest word at ADDR
+ * holds VALUE, every dispatch checks it, and the first time it differs the
+ * last dispatch targets of this thread are reported: the writer ran between
+ * the last two. */
+static void canary_check(CPU *c, uint32_t addr) {
+    enum { NT = 16, NL = 16 };
+    static int on = -1; static uint32_t ca, cv; static int armed, fired;
+    static uint32_t ring[NT][NL], ring_esp[NT]; static unsigned ring_n[NT], nthreads;
+    static __thread int slot = -1;
+    if (on < 0) {
+        const char *e = getenv("PROSTREET_CANARY"); char *p;
+        on = 0;
+        if (e) { ca = (uint32_t)strtoul(e, &p, 16); if (*p == ':') { cv = (uint32_t)strtoul(p + 1, NULL, 16); on = 1; } }
+    }
+    if (!on || fired) return;
+    if (slot < 0) slot = (int)__atomic_fetch_add(&nthreads, 1, __ATOMIC_RELAXED);
+    if (slot < NT) { ring[slot][ring_n[slot]++ % NL] = addr; ring_esp[slot] = c->esp; }
+    if (!mem_is_committed(ca)) return;
+    uint32_t v = MR32(ca);
+    if (!armed) { armed = v == cv; return; }
+    if (v == cv || __atomic_exchange_n(&fired, 1, __ATOMIC_RELAXED)) return;
+    fprintf(stderr, "\n[canary] [%08x] %08x -> %08x, seen by the thread with esp %08x; last dispatches per thread, oldest first:\n",
+            ca, cv, v, c->esp);
+    for (unsigned t = 0; t < nthreads && t < NT; t++) {
+        fprintf(stderr, "    esp %08x:", ring_esp[t]);
+        for (unsigned k = 0; k < NL; k++) fprintf(stderr, " %08x", ring[t][(ring_n[t] + k) % NL]);
+        fprintf(stderr, "\n");
+    }
+}
+
+#ifndef __wasm__
+/* Objects built with -DPROSTREET_MEMCHK route every guest access here (see
+ * cpu.h).  With PROSTREET_MEMCHK_WATCH=ADDR, a change of the word at ADDR
+ * right after this thread's previous access touched it names that access's
+ * lifted function as the writer; a change made by code built without the
+ * check is reported at the next checked access, with the code addresses on
+ * that thread's guest stack (the first 20 changes are reported). */
+uint8_t *guest_memchk(uint32_t a, unsigned n, const char *fn) {
+    static int on = -1; static uint32_t wa, lastv; static unsigned nrep;
+    static __thread const char *pfn; static __thread uint32_t pa, pn;
+    if (on < 0) { const char *e = getenv("PROSTREET_MEMCHK_WATCH"); wa = e ? (uint32_t)strtoul(e, NULL, 16) : 0; on = wa != 0; if (on) lastv = *(uint32_t *)(g_mem + wa); }
+    if (on) {
+        uint32_t v = *(uint32_t *)(g_mem + wa);
+        if (v != lastv) {
+            if (pfn && pa < wa + 4 && pa + pn > wa && nrep < 20) {
+                nrep++;
+                fprintf(stderr, "[memchk] [%08x] %08x -> %08x written by %s (access %08x, %u bytes)", wa, lastv, v, pfn, pa, pn);
+                extern __thread CPU *g_cur_cpu;
+                CPU *cc = g_cur_cpu;
+                if (cc && mem_is_committed(cc->ebp + 0x10))
+                    fprintf(stderr, " ebp=%08x args %08x %08x esp=%08x", cc->ebp, *(uint32_t *)(g_mem + cc->ebp + 8),
+                            *(uint32_t *)(g_mem + cc->ebp + 12), cc->esp);
+                fprintf(stderr, "\n");
+            } else if (nrep < 20) {
+                nrep++;
+                fprintf(stderr, "[memchk] [%08x] %08x -> %08x by unchecked code (next checked access: %s %08x), stack:", wa, lastv, v, fn, a);
+                extern __thread CPU *g_cur_cpu;
+                CPU *cc = g_cur_cpu;
+                for (unsigned k = 0, m = 0; cc && k < 0x400 && m < 16 && mem_is_committed(cc->esp + k); k += 4) {
+                    uint32_t w = *(uint32_t *)(g_mem + cc->esp + k);
+                    if (w >= 0x00401000u && w < 0x00a00000u) { fprintf(stderr, " %08x", w); m++; }
+                }
+                fprintf(stderr, "\n");
+            }
+            lastv = v;
+        }
+    }
+    pfn = fn; pa = a; pn = n;
+    return g_mem + a;
+}
+#endif
+
 void dispatch_indirect(CPU *c, uint32_t addr) {
+    canary_check(c, addr);
     rt_watch_check(c, "dispatch of", addr);
     static int s_main_entry_logged = 0;
     if (!s_main_entry_logged && (addr == 0x016beea2u || addr == 0x004afee0u)) {
@@ -1687,6 +1878,41 @@ void dispatch_report(void) {
         fprintf(stderr, "  first trap addresses     :");
         for (int i = 0; i < g_unsup_n && i < 10; i++)
             fprintf(stderr, " 0x%08x", g_unsup[i]);
+        fprintf(stderr, "\n");
+    }
+}
+
+#define RT_MAX_CPUS 64
+static CPU *volatile g_cpus[RT_MAX_CPUS];
+
+void rt_cpu_register(CPU *c) {
+    for (int i = 0; i < RT_MAX_CPUS; i++)
+        if (__sync_bool_compare_and_swap(&g_cpus[i], (CPU *)0, c)) return;
+}
+
+void rt_cpu_unregister(CPU *c) {
+    for (int i = 0; i < RT_MAX_CPUS; i++)
+        if (__sync_bool_compare_and_swap(&g_cpus[i], c, (CPU *)0)) return;
+}
+
+/* Each guest thread's stack pointer and the return addresses on its stack:
+ * values in the game's code just after a call (e8 rel32, ff 15 [m32],
+ * ff d0-d7 reg).  Lifted code keeps esp current but not eip. */
+void rt_threads_report(void) {
+    for (int i = 0; i < RT_MAX_CPUS; i++) {
+        CPU *c = g_cpus[i];
+        if (!c) continue;
+        uint32_t sp = c->esp;
+        fprintf(stderr, "    cpu %d: esp=%08x fs=%08x  returns:", i, sp, c->fs_base);
+        int shown = 0;
+        for (uint32_t a = sp; a < sp + 0x800 && shown < 12 && mem_is_committed(a) && mem_is_committed(a + 3); a += 4) {
+            uint32_t v = MR32(a);
+            if (v < 0x00401006u || v >= 0x00968000u || !mem_is_committed(v - 6)) continue;
+            if (MR8(v - 5) == 0xe8 || (MR8(v - 6) == 0xff && MR8(v - 5) == 0x15) || (MR8(v - 2) == 0xff && (MR8(v - 1) & 0xf8) == 0xd0)) {
+                fprintf(stderr, " %08x", v);
+                shown++;
+            }
+        }
         fprintf(stderr, "\n");
     }
 }
