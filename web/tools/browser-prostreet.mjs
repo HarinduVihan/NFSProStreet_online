@@ -20,6 +20,10 @@ q.append('arg', 'artifacts/nfs.exe.unpacked');
 // and save a picture of it every --every seconds (FILE gets the time in seconds before its extension)
 const shot = opt('--shot', ''), every = +opt('--every', 30);
 if (shot) { q.set('canvas', '1'); if (!envs.some(e => e.startsWith('PROSTREET_LIVE='))) envs.push('PROSTREET_LIVE=60'); }
+// --press 100:Enter,110:ArrowDown: press those keys (KeyboardEvent.code names) that many seconds after the page opens;
+// the page passes its keys to the game (hostcheck.html?canvas, platform_web.c plat_input_poll)
+const presses = (opt('--press', '') || '').split(',').filter(Boolean).map(x => { const [t, k] = x.split(':'); return { t: +t, k }; });
+if (presses.length) q.set('canvas', '1');
 for (const e of envs) q.append('env', e);
 const url = `http://localhost:${port}/test/hostcheck.html?${q}`;
 
@@ -35,6 +39,7 @@ page.on('pageerror', e => console.log(`${stamp()} PAGE ERROR ${e.message}`));
 page.on('worker', w => w.on('console', m => console.log(`${stamp()} [worker] ${m.text()}`)));
 console.log(`opening ${url}`);
 await page.goto(url);
+for (const { t, k } of presses) setTimeout(() => { console.log(`${stamp()} [press] ${k}`); void page.keyboard.press(k, { delay: 150 }).catch(() => {}); }, t * 1000);
 const done = page.waitForFunction(() => document.title === 'DONE', null, { timeout: secs * 1000 }).then(() => 'exited', () => 'timeout');
 if (shot) {
   let n = 0;

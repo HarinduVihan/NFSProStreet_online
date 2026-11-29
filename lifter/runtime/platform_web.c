@@ -14,6 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* the host's nfsu2.register: tells the page where a shared block lives (game-worker.ts) */
+__attribute__((import_module("nfsu2"), import_name("register"))) int host_register(int kind, void *ptr, int size);
+
 /* ------------------------------------------------------------------ */
 /* guest memory                                                        */
 
@@ -64,7 +67,6 @@ void plat_present(unsigned long frame) { (void)frame; }
  * then width x height RGBA pixels.  The sequence is odd while a frame is
  * being written and even when it is whole, so the page copies only whole
  * frames. */
-__attribute__((import_module("nfsu2"), import_name("register"))) int host_register(int kind, void *ptr, int size);
 #define FRAME_KIND 8
 #define FRAME_MAX_W 1920
 #define FRAME_MAX_H 1080
@@ -89,7 +91,22 @@ void plat_frame(const uint8_t *bgra, uint32_t w, uint32_t h, uint32_t pitch, lon
     __atomic_add_fetch(&buf[1], 1, __ATOMIC_SEQ_CST);   /* even: whole */
 }
 
-void plat_input_poll(uint8_t *state, uint32_t size) { (void)state; (void)size; }
+/* The page's keyboard and mouse buttons, registered with the host as kind 9:
+ * 256 DirectInput scan codes then 8 mouse buttons, each 0x80 while held (the
+ * page writes them from its key and mouse events). */
+#define KEYS_KIND 9
+void plat_input_poll(uint8_t *state, uint32_t size) {
+    static uint8_t *keys;
+    if (!keys) {
+        if (!(keys = calloc(1, 264))) return;
+        host_register(KEYS_KIND, keys, 264);
+    }
+    if (size == 256) {
+        for (uint32_t i = 0; i < 256; i++) state[i] |= __atomic_load_n(&keys[i], __ATOMIC_RELAXED);
+    } else if (size == 16 || size == 20) {            /* DIMOUSESTATE(2): buttons from +12 */
+        for (uint32_t i = 0; i < size - 12 && i < 8; i++) state[12 + i] |= __atomic_load_n(&keys[256 + i], __ATOMIC_RELAXED);
+    }
+}
 
 void plat_audio_create(uint32_t buf, uint32_t rate, uint32_t channels, uint32_t bits, uint32_t bytes) {
     (void)buf; (void)rate; (void)channels; (void)bits; (void)bytes;
