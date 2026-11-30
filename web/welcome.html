@@ -407,20 +407,6 @@
       margin-bottom: 10px;
     }
 
-    .meter-bar {
-      height: 10px;
-      background: rgba(255,255,255,0.08);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .meter-bar::after {
-      content: "";
-      position: absolute;
-      inset: 0 auto 0 0;
-      width: 72%;
-      background: linear-gradient(90deg, #fff 0 18%, var(--red-hot) 18%, var(--red));
-    }
 
     section { padding: 38px 0; }
 
@@ -729,8 +715,7 @@
         <a href="#features">Features</a>
         <a href="#how">How To Play</a>
         <a href="#faq">FAQ</a>
-        <!-- TODO: paste ProStreet game URL -->
-        <a class="btn btn-primary" href="TODO_PROSTREET_GAME_URL">Launch Game</a>
+        <a class="btn btn-primary" href="./index.html">Launch Game</a>
       </nav>
     </div>
   </header>
@@ -743,12 +728,11 @@
           <h1>
             <span class="line">Race Day.</span>
             <span class="line red">No Install.</span>
-            <span class="line">Just Drive.</span>
+            <span class="line">In Progress.</span>
           </h1>
           <p class="lead">Need for Speed: ProStreet, rebuilt for the browser. A work-in-progress WebAssembly + WebGPU port that brings the legal street racing showdown to a single link.</p>
           <div class="hero-actions">
-            <!-- TODO: paste ProStreet game URL -->
-            <a class="btn btn-primary" href="TODO_PROSTREET_GAME_URL">Launch Game</a>
+            <a class="btn btn-primary" href="./index.html">Launch Game</a>
             <a class="btn btn-ghost" href="https://github.com/uvindusl/NFSProStreet_online" target="_blank" rel="noopener noreferrer">Source Code</a>
           </div>
           <p class="warning"><strong>Bring your own game files.</strong> You need a legally owned copy of Need for Speed: ProStreet. This project does not include or distribute copyrighted game assets.</p>
@@ -758,7 +742,7 @@
           <div class="telemetry">
             <div class="telemetry-head">
               <span>Event Status</span>
-              <span class="live">Build Live</span>
+              <span class="live">Experimental</span>
             </div>
             <div class="stat-grid">
               <div class="stat">
@@ -780,10 +764,9 @@
             </div>
             <div class="meter">
               <div class="meter-label">
-                <span>Project Progress</span>
-                <span>Experimental</span>
+                <span>Status</span>
+                <span>Work in progress</span>
               </div>
-              <div class="meter-bar" aria-hidden="true"></div>
             </div>
           </div>
         </aside>
@@ -810,7 +793,7 @@
           <article class="card">
             <div class="card-num">03</div>
             <h3>One Click Entry</h3>
-            <p>No launcher, no patches, no setup maze. Open the link, load your files, and get to the grid.</p>
+            <p>Designed to run in a browser with no traditional launcher. The game URL and runtime flow will be wired when the build is ready.</p>
           </article>
           <article class="card">
             <div class="card-num">04</div>
@@ -889,8 +872,7 @@
             <h2>Ready For Race Day?</h2>
             <p>Open the browser build, bring your own game files, and take the experimental ProStreet port for a spin.</p>
           </div>
-          <!-- TODO: paste ProStreet game URL -->
-          <a class="btn btn-primary" href="TODO_PROSTREET_GAME_URL">Launch Game</a>
+          <a class="btn btn-primary" href="./index.html">Launch Game</a>
         </div>
       </div>
     </section>

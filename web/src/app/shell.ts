@@ -2609,9 +2609,7 @@ export async function boot() {
   const pick = $<HTMLSelectElement>('#lang-pick');
   pick.replaceChildren(...LANGUAGES.map(l => Object.assign(document.createElement('option'), { value: l, textContent: NATIVE[l], lang: LOCALE[l] })));
   pick.onchange = () => void settings.set('language', pick.value);
-  // Donate at the top: a popup with the Ko-fi link, closed as Ko-fi opens in its own tab
-  $('#donate-btn').onclick = () => $<HTMLDialogElement>('#donate').showModal();
-  $('#donate-go').onclick = () => $<HTMLDialogElement>('#donate').close();
+
   // Changelog at the top: CHANGELOG.md's releases in a popup
   changelog($('#changelog-btn'), $<HTMLDialogElement>('#changelog'), $('#changelog-body'));
   fitTop(); onLanguage(fitTop); window.addEventListener('resize', fitTop); void document.fonts.ready.then(fitTop);

@@ -69,7 +69,7 @@ html[data-touch] .key-only, html:not([data-touch]) .touch-only { display: none; 
 .brand h1 { font-size: 28px; line-height: 32px; }
 .brand .hint { margin-top: 4px; text-wrap: balance; }
 .top-end { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.donate svg { fill: var(--bad); }
+
 .top > .bar { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; height: 4px; border-radius: 0; background: none; }
 .top > .bar .bar-fill { border-radius: 0 2px 2px 0; }
 .side, .content { display: grid; gap: 24px; min-width: 0; }
