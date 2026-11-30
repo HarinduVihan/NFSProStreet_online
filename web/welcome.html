@@ -190,6 +190,12 @@
       outline-offset: 3px;
     }
 
+    /* Buttons are clipped, so use an inset ring that cannot be cut off. */
+    .btn:focus-visible {
+      outline: none;
+      box-shadow: inset 0 0 0 3px var(--white), inset 0 0 0 6px rgba(0, 0, 0, 0.55);
+    }
+
     .btn-primary {
       color: #fff;
       background: linear-gradient(135deg, var(--red-hot), var(--red));

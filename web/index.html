@@ -5,20 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0d0d0d">
-<title>Underground 2 Revived</title>
-<meta name="description" content="Play Need for Speed: Underground 2 (2004) in Chrome and Firefox with WebGPU graphics, Web Audio, up to 120 fps widescreen, controller support, free roam and Online races with friends. Fan project, not affiliated with Electronic Arts.">
-<meta name="keywords" content="Need for Speed Underground 2, NFSU2, Underground 2 browser, play NFSU2 online, WebAssembly, WebGPU, free roam multiplayer, racing game">
-<meta name="application-name" content="Underground 2 Revived">
+<title>ProStreet Reborn | Need for Speed: ProStreet in the Browser</title>
+<meta name="description" content="Need for Speed: ProStreet (2007) in the browser with WebAssembly, WebGPU graphics and Web Audio. Fan project, not affiliated with Electronic Arts.">
+<meta name="keywords" content="Need for Speed ProStreet, NFS ProStreet, ProStreet browser, WebAssembly, WebGPU, racing game">
+<meta name="application-name" content="ProStreet Reborn">
 <meta name="robots" content="index, follow">
-<meta name="google-adsense-account" content="ca-pub-5817610257612647">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Underground 2 Revived">
+<meta property="og:site_name" content="ProStreet Reborn">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Underground 2 Revived">
-<meta property="og:description" content="Play Need for Speed: Underground 2 (2004) in Chrome and Firefox with WebGPU graphics, Web Audio, up to 120 fps widescreen, controller support, free roam and Online races with friends. Fan project, not affiliated with Electronic Arts.">
+<meta property="og:title" content="ProStreet Reborn | Need for Speed: ProStreet in the Browser">
+<meta property="og:description" content="Need for Speed: ProStreet (2007) in the browser with WebAssembly, WebGPU graphics and Web Audio. Fan project, not affiliated with Electronic Arts.">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Underground 2 Revived">
-<meta name="twitter:description" content="Play Need for Speed: Underground 2 (2004) in Chrome and Firefox with WebGPU graphics, Web Audio, up to 120 fps widescreen, controller support, free roam and Online races with friends. Fan project, not affiliated with Electronic Arts.">
+<meta name="twitter:title" content="ProStreet Reborn | Need for Speed: ProStreet in the Browser">
+<meta name="twitter:description" content="Need for Speed: ProStreet (2007) in the browser with WebAssembly, WebGPU graphics and Web Audio. Fan project, not affiliated with Electronic Arts.">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
 <link rel="manifest" href="/manifest.json">
@@ -28,14 +27,14 @@
 {
   "@context": "https://schema.org",
   "@type": ["VideoGame", "WebApplication"],
-  "name": "Underground 2 Revived",
-  "alternateName": ["Need for Speed: Underground 2 in the browser", "NFSU2", "Need for Speed Underground 2"],
-  "description": "Need for Speed: Underground 2 (2004), recompiled to WebAssembly to run in Chrome and Firefox with WebGPU graphics, Web Audio, up to 120 fps widescreen, Xbox and PlayStation controller support, free roam and Online multiplayer.",
+  "name": "ProStreet Reborn",
+  "alternateName": ["Need for Speed: ProStreet in the browser", "NFS ProStreet", "ProStreet"],
+  "description": "Need for Speed: ProStreet (2007), recompiled to WebAssembly to run in Chrome and Firefox with WebGPU graphics and Web Audio.",
   "applicationCategory": "GameApplication",
   "genre": "Racing",
   "gamePlatform": "Web browser",
   "operatingSystem": "Windows, macOS",
-  "playMode": ["SinglePlayer", "MultiPlayer", "CoOp"]
+  "playMode": ["SinglePlayer"]
 }
 </script>
 <script defer src="/boot.js"></script>
@@ -47,14 +46,14 @@
   <header class="top">
     <div class="top-row">
       <div class="brand">
-        <h1>Underground 2 Revived</h1>
+        <h1>ProStreet Reborn</h1>
         <p class="hint" data-i18n>Fan project. Not affiliated with or endorsed by Electronic Arts.</p>
       </div>
       <div class="top-end">
         <label class="lang-pick"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3C9.5 5.6 8.2 8.6 8.2 12s1.3 6.4 3.8 9"/></svg><select id="lang-pick" data-i18n-attr="aria-label" aria-label="Language"></select></label>
         <button type="button" class="btn" id="changelog-btn" aria-haspopup="dialog"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span data-i18n>Changelog</span></button>
-        <a class="btn" href="https://discord.gg/25zXmQ2Ua9" target="_blank" rel="noopener noreferrer"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z"/></svg>Discord</a>
-        <button type="button" class="btn donate" id="donate-btn" aria-haspopup="dialog"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-8.5-5.2-8.5-11A4.75 4.75 0 0 1 12 6.6a4.75 4.75 0 0 1 8.5 2.9c0 5.8-8.5 11-8.5 11z"/></svg><span data-i18n>Donate</span></button>
+        <a class="btn" href="https://github.com/uvindusl/NFSProStreet_online" target="_blank" rel="noopener noreferrer"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189z"/></svg>GitHub</a>
+        <button type="button" class="btn donate" id="donate-btn" aria-haspopup="dialog"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-8.5-5.2-8.5-11A4.75 4.75 0 0 1 12 6.6a4.75 4.75 0 0 1 8.5 2.9c0 5.8-8.5 11-8.5 11z"/></svg><span data-i18n>Source</span></button>
       </div>
     </div>
     <div class="bar" id="progress" role="progressbar" data-i18n-attr="aria-label" aria-label="Game loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -73,7 +72,7 @@
         <button type="button" class="text-btn" id="log-btn" hidden data-i18n>Download log</button>
       </div>
       <p class="msg" id="lastgame" hidden></p>
-      <p class="msg" id="report" hidden data-i18n-html>Post the log in <a href="https://discord.gg/SSHm5g43gh" target="_blank" rel="noopener noreferrer">#bug-reports on our Discord</a>, with what you were doing.</p>
+      <p class="msg" id="report" hidden data-i18n-html>Post the log in <a href="https://github.com/uvindusl/NFSProStreet_online/issues" target="_blank" rel="noopener noreferrer">GitHub issues</a>, with what you were doing.</p>
       <p class="msg" id="newer" aria-live="polite" hidden></p>
       <ul class="problems" id="problems" aria-live="polite"></ul>
       <p class="msg warn" id="override" hidden></p>
@@ -97,13 +96,12 @@
         <button type="button" class="tab" role="tab" data-tab="translations" data-i18n>Translations</button>
       </div>
       <div class="pane prose" role="tabpanel" data-tab="about">
-        <p data-i18n>The PC game's own code, recompiled for Chrome and Firefox: up to 120 fps in widescreen, free roam and Online races with friends, and controllers, wheels and touch controls.</p>
-        <p data-i18n>My brother and I played this game together about 20 years ago. Because of that I tried porting it to the browser so we could play together again. It worked surprisingly well, and it got a bit out of hand. It's great to see so many people playing it.</p>
-        <p data-i18n-html>To help with hosting and development costs, you can <a href="https://ko-fi.com/nfsu2xyz" target="_blank" rel="noopener noreferrer">buy me a coffee</a>. Everyone gets the same game, with no microtransactions or paid perks. Supporters just get a Discord role.</p>
-        <p data-i18n-html>Help, bugs and questions: <a href="https://discord.gg/25zXmQ2Ua9" target="_blank" rel="noopener noreferrer">our Discord</a>. Rights holders: legal (at) nfsu2.xyz.</p>
+        <p data-i18n>The PC game's own code, recompiled for Chrome and Firefox with WebAssembly, WebGPU rendering and Web Audio. Bring your own legally owned copy of Need for Speed: ProStreet.</p>
+        <p data-i18n>An experimental fan project. This repository does not include game files, game data or copyrighted game assets.</p>
+        <p data-i18n-html>Source and issues: <a href="https://github.com/uvindusl/NFSProStreet_online" target="_blank" rel="noopener noreferrer">GitHub</a>. Not affiliated with or endorsed by Electronic Arts.</p>
       </div>
       <div class="pane prose" role="tabpanel" data-tab="credits" hidden>
-        <p data-i18n-html>Source code on <a href="https://github.com/th0mk/nfsu2-web" target="_blank" rel="noopener noreferrer">GitHub</a>. Based on Talha Müderrisoğlu's <a href="https://github.com/TalhaMudo/NFSU2Recomp" target="_blank" rel="noopener noreferrer">NFSU2Recomp</a>, the original x86 → C static recompiler for NFSU2, after <a href="https://github.com/N64Recomp/N64Recomp" target="_blank" rel="noopener noreferrer">N64: Recompiled</a> and <a href="https://github.com/hedge-dev/XenonRecomp" target="_blank" rel="noopener noreferrer">XenonRecomp</a>. This project was forked from NFSU2Recomp's <a href="https://github.com/TalhaMudo/NFSU2Recomp/tree/3d187ce7e5f1b99c0580866da4dbaa6d59dd23c7" target="_blank" rel="noopener noreferrer">MIT-licensed version of 16 October 2026</a> and uses only code from that version.</p>
+        <p data-i18n-html>Browser host based on <a href="https://github.com/th0mk/nfsu2-web" target="_blank" rel="noopener noreferrer">th0mk/nfsu2-web</a> (MIT), whose recompilation approach follows Talha Müderrisoğlu's <a href="https://github.com/TalhaMudo/NFSU2Recomp" target="_blank" rel="noopener noreferrer">NFSU2Recomp</a>, after <a href="https://github.com/N64Recomp/N64Recomp" target="_blank" rel="noopener noreferrer">N64: Recompiled</a> and <a href="https://github.com/hedge-dev/XenonRecomp" target="_blank" rel="noopener noreferrer">XenonRecomp</a>. This ProStreet port reuses that browser host architecture and credits the <a href="https://github.com/TalhaMudo/NFSU2Recomp/tree/3d187ce7e5f1b99c0580866da4dbaa6d59dd23c7" target="_blank" rel="noopener noreferrer">MIT-licensed version of 16 October 2026</a>.</p>
         <p data-i18n-html>Mods and their makers: the <a href="#mods">Mods</a> tab.</p>
       </div>
       <div class="pane prose" role="tabpanel" data-tab="translations" hidden>
@@ -467,11 +465,11 @@
 
 <dialog class="dlg" id="donate" aria-labelledby="donate-title">
   <form method="dialog">
-    <h2 id="donate-title" data-i18n>Support the project</h2>
-    <p data-i18n>To help with hosting and development costs, you can buy me a coffee on Ko-fi. Everyone gets the same game, with no microtransactions or paid perks. Supporters just get a Discord role.</p>
+    <h2 id="donate-title" data-i18n>Source code</h2>
+    <p data-i18n>The browser host is open source. Report bugs and follow development on GitHub.</p>
     <div class="row end">
       <button class="btn" value="close" data-i18n>Not now</button>
-      <a class="btn selected" id="donate-go" href="https://ko-fi.com/nfsu2xyz" target="_blank" rel="noopener noreferrer" data-i18n>Donate on Ko-fi</a>
+      <a class="btn selected" id="donate-go" href="https://github.com/uvindusl/NFSProStreet_online" target="_blank" rel="noopener noreferrer" data-i18n>View on GitHub</a>
     </div>
   </form>
 </dialog>

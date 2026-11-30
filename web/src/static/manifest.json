@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Underground 2 Revived",
-  "short_name": "Underground 2",
-  "description": "Need for Speed: Underground 2 (2004) in the browser, with free roam and Online races with friends. Fan project, not affiliated with Electronic Arts.",
+  "name": "ProStreet Reborn",
+  "short_name": "ProStreet",
+  "description": "Need for Speed: ProStreet (2007) in the browser with WebAssembly, WebGPU graphics and Web Audio. Fan project, not affiliated with Electronic Arts.",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",
