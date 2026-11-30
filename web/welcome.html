@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#09090b">
+  <title>ProStreet Reborn | Browser Race Day</title>
+  <meta name="description" content="An experimental browser port of Need for Speed: ProStreet. Fan project, not affiliated with Electronic Arts.">
+  <style>
+    :root {
+      --bg: #09090b;
+      --panel: rgba(12, 12, 14, 0.72);
+      --panel-strong: rgba(10, 10, 12, 0.88);
+      --line: rgba(255, 255, 255, 0.12);
+      --line-strong: rgba(255, 255, 255, 0.28);
+      --text: #f5f5f3;
+      --muted: #b8bcc2;
+      --red: #e10600;
+      --red-hot: #ff2a1f;
+      --white: #ffffff;
+      --shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+      --max: 1180px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      font-family: "Arial Narrow", "Franklin Gothic Medium", "Segoe UI", Arial, sans-serif;
+      background: #050506;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.48) 38%, rgba(0,0,0,0.62) 100%),
+        linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.15) 35%, rgba(0,0,0,0.72) 100%),
+        url("assets/wp8801711.jpg") center/cover no-repeat;
+      transform: scale(1.02);
+      z-index: -3;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background:
+        repeating-linear-gradient(
+          -45deg,
+          transparent 0,
+          transparent 22px,
+          rgba(255,255,255,0.018) 22px,
+          rgba(255,255,255,0.018) 44px
+        );
+      pointer-events: none;
+      z-index: -2;
+    }
+
+    .noise {
+      position: fixed;
+      inset: 0;
+      opacity: 0.08;
+      mix-blend-mode: screen;
+      pointer-events: none;
+      z-index: -1;
+      background-image: radial-gradient(rgba(255,255,255,0.7) 0.5px, transparent 0.5px);
+      background-size: 3px 3px;
+    }
+
+    a { color: inherit; }
+    img { max-width: 100%; display: block; }
+
+    .wrap {
+      width: min(calc(100% - 32px), var(--max));
+      margin: 0 auto;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      background: linear-gradient(180deg, rgba(8,8,10,0.88), rgba(8,8,10,0.62));
+      backdrop-filter: blur(12px);
+    }
+
+    .topbar::after {
+      content: "";
+      display: block;
+      height: 3px;
+      background: linear-gradient(90deg, var(--red) 0 180px, rgba(255,255,255,0.8) 180px 184px, transparent 184px);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 16px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      text-decoration: none;
+      text-transform: uppercase;
+    }
+
+    .brand-badge {
+      width: 46px;
+      height: 46px;
+      position: relative;
+      flex: 0 0 auto;
+    }
+
+    .brand-badge::before,
+    .brand-badge::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border: 2px solid rgba(255,255,255,0.85);
+      transform: skewX(-14deg);
+    }
+
+    .brand-badge::after {
+      inset: 7px;
+      background: linear-gradient(135deg, var(--red-hot), var(--red));
+      border: 0;
+    }
+
+    .brand-badge span {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      font: 900 20px/1 "Arial Black", Impact, sans-serif;
+      color: #fff;
+      transform: skewX(-14deg);
+      z-index: 1;
+    }
+
+    .brand-wordmark {
+      display: flex;
+      flex-direction: column;
+      line-height: 0.9;
+    }
+
+    .brand-wordmark strong {
+      font: 900 clamp(24px, 4vw, 34px)/0.88 "Arial Black", Impact, "Arial Narrow", sans-serif;
+      letter-spacing: -0.04em;
+      font-style: italic;
+    }
+
+    .brand-wordmark small {
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.28em;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .nav-links a:not(.btn) {
+      text-decoration: none;
+      color: #d7dbe0;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .nav-links a:not(.btn):hover,
+    .nav-links a:not(.btn):focus-visible { color: #fff; }
+
+    .btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 14px 24px;
+      font: 800 14px/1 "Arial Narrow", "Franklin Gothic Medium", sans-serif;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      text-decoration: none;
+      border: 0;
+      cursor: pointer;
+      transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+      clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+    }
+
+    .btn:hover,
+    .btn:focus-visible {
+      transform: translateY(-2px);
+      filter: brightness(1.04);
+      outline: none;
+    }
+
+    .btn-primary {
+      color: #fff;
+      background: linear-gradient(135deg, var(--red-hot), var(--red));
+      box-shadow: 0 16px 36px rgba(225, 6, 0, 0.34);
+    }
+
+    .btn-primary::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+      border: 1px solid rgba(255,255,255,0.22);
+      pointer-events: none;
+    }
+
+    .btn-ghost {
+      color: #fff;
+      background: rgba(255,255,255,0.04);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22);
+    }
+
+    .hero {
+      padding: 72px 0 40px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 28px;
+      align-items: end;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(0,0,0,0.35);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #e6eaee;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+    }
+
+    .tag::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      background: var(--red);
+      box-shadow: 0 0 0 4px rgba(225, 6, 0, 0.16);
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+
+    h1 {
+      margin: 22px 0 18px;
+      font: 900 clamp(54px, 9vw, 112px)/0.84 "Arial Black", Impact, "Arial Narrow", sans-serif;
+      text-transform: uppercase;
+      letter-spacing: -0.05em;
+      font-style: italic;
+      text-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+
+    h1 .line { display: block; }
+    h1 .red {
+      color: var(--red-hot);
+      text-shadow: 0 0 28px rgba(225, 6, 0, 0.18), 0 10px 30px rgba(0,0,0,0.45);
+    }
+
+    .lead {
+      max-width: 680px;
+      margin-bottom: 28px;
+      font-size: clamp(17px, 2.4vw, 22px);
+      line-height: 1.45;
+      color: #e2e7ec;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.45);
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+
+    .warning {
+      display: inline-flex;
+      gap: 12px;
+      align-items: flex-start;
+      max-width: 700px;
+      padding: 14px 16px;
+      background: rgba(0,0,0,0.32);
+      border-left: 4px solid var(--red);
+      color: #dce2e8;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .warning strong { color: #fff; }
+
+    .hero-panel {
+      position: relative;
+      padding: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.12);
+      box-shadow: var(--shadow);
+      clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 28px 100%, 0 calc(100% - 28px));
+    }
+
+    .hero-panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 120px;
+      height: 4px;
+      background: var(--red);
+    }
+
+    .telemetry {
+      padding: 24px;
+      background: linear-gradient(180deg, rgba(8,8,10,0.86), rgba(18,18,22,0.72));
+      border: 1px solid rgba(255,255,255,0.08);
+      clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
+    }
+
+    .telemetry-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      padding-bottom: 16px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .telemetry-head span {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .live {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #fff;
+    }
+
+    .live::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      background: var(--red-hot);
+      box-shadow: 0 0 12px rgba(255,42,31,0.9);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .stat {
+      padding: 16px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.07);
+    }
+
+    .stat-label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .stat-value {
+      font: 900 28px/1 "Arial Black", Impact, sans-serif;
+      font-style: italic;
+      letter-spacing: -0.03em;
+      text-transform: uppercase;
+    }
+
+    .stat-value.red { color: var(--red-hot); }
+
+    .meter {
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .meter-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .meter-bar {
+      height: 10px;
+      background: rgba(255,255,255,0.08);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .meter-bar::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 72%;
+      background: linear-gradient(90deg, #fff 0 18%, var(--red-hot) 18%, var(--red));
+    }
+
+    section { padding: 38px 0; }
+
+    .section-title {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .section-title h2 {
+      margin: 0;
+      font: 900 clamp(34px, 5vw, 62px)/0.9 "Arial Black", Impact, sans-serif;
+      text-transform: uppercase;
+      font-style: italic;
+      letter-spacing: -0.04em;
+    }
+
+    .section-title h2 span { color: var(--red-hot); }
+
+    .section-title p {
+      margin: 0;
+      max-width: 560px;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .card {
+      position: relative;
+      padding: 24px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+      backdrop-filter: blur(4px);
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 54px;
+      height: 3px;
+      background: var(--red);
+    }
+
+    .card-num {
+      display: inline-block;
+      margin-bottom: 18px;
+      font: 900 13px/1 "Arial Black", Impact, sans-serif;
+      letter-spacing: 0.16em;
+      color: rgba(255,255,255,0.55);
+    }
+
+    .card h3 {
+      margin: 0 0 10px;
+      font: 800 24px/0.95 "Arial Narrow", "Franklin Gothic Medium", sans-serif;
+      text-transform: uppercase;
+      letter-spacing: -0.02em;
+    }
+
+    .card p,
+    .step p,
+    .panel p,
+    .faq p,
+    .footer p {
+      margin: 0;
+      color: #c8ced5;
+      line-height: 1.6;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .step {
+      padding: 26px;
+      background: linear-gradient(180deg, rgba(18,18,22,0.78), rgba(10,10,12,0.72));
+      border: 1px solid rgba(255,255,255,0.1);
+      position: relative;
+    }
+
+    .step::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--red), transparent);
+    }
+
+    .step-no {
+      font: 900 44px/1 "Arial Black", Impact, sans-serif;
+      color: rgba(255,255,255,0.12);
+      font-style: italic;
+      margin-bottom: 10px;
+    }
+
+    .step h3 {
+      margin: 0 0 10px;
+      font: 800 28px/0.95 "Arial Narrow", "Franklin Gothic Medium", sans-serif;
+      text-transform: uppercase;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr;
+      gap: 16px;
+    }
+
+    .panel {
+      padding: 28px;
+      background: var(--panel-strong);
+      border: 1px solid rgba(255,255,255,0.1);
+      backdrop-filter: blur(4px);
+    }
+
+    .panel h3 {
+      margin: 0 0 16px;
+      font: 900 30px/0.95 "Arial Black", Impact, sans-serif;
+      text-transform: uppercase;
+      font-style: italic;
+      letter-spacing: -0.03em;
+    }
+
+    .list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 12px;
+    }
+
+    .list li {
+      position: relative;
+      padding-left: 20px;
+      color: #dce2e8;
+      line-height: 1.55;
+    }
+
+    .list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.7em;
+      width: 10px;
+      height: 2px;
+      background: var(--red-hot);
+    }
+
+    .faq {
+      display: grid;
+      gap: 10px;
+    }
+
+    .faq details {
+      border: 1px solid rgba(255,255,255,0.09);
+      background: rgba(255,255,255,0.02);
+      padding: 0 16px;
+    }
+
+    .faq summary {
+      cursor: pointer;
+      padding: 16px 0;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      list-style: none;
+    }
+
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq p { padding: 0 0 16px; font-size: 14px; }
+
+    .cta {
+      padding: 44px 0 64px;
+    }
+
+    .cta-box {
+      position: relative;
+      padding: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      background: linear-gradient(90deg, rgba(225,6,0,0.16), rgba(10,10,12,0.86) 30%, rgba(10,10,12,0.86));
+      border: 1px solid rgba(255,255,255,0.1);
+      overflow: hidden;
+    }
+
+    .cta-box::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 4px;
+      background: linear-gradient(90deg, var(--red), #fff 35%, transparent 35%);
+    }
+
+    .cta-box h2 {
+      margin: 0 0 10px;
+      font: 900 clamp(34px, 5vw, 58px)/0.9 "Arial Black", Impact, sans-serif;
+      text-transform: uppercase;
+      font-style: italic;
+      letter-spacing: -0.04em;
+    }
+
+    .cta-box p {
+      margin: 0;
+      max-width: 640px;
+      color: #d2d8df;
+      font-size: 16px;
+    }
+
+    .footer {
+      padding: 28px 0 44px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,0.28));
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .footer p {
+      max-width: 760px;
+      font-size: 13px;
+      color: #aeb5bc;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      color: #d7dde3;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .footer-links a:hover,
+    .footer-links a:focus-visible { color: #fff; }
+
+    @media (max-width: 980px) {
+      .hero-grid,
+      .split { grid-template-columns: 1fr; }
+      .cards { grid-template-columns: repeat(2, 1fr); }
+      .hero { padding-top: 52px; }
+      .hero-panel { max-width: 680px; }
+    }
+
+    @media (max-width: 700px) {
+      .nav,
+      .section-title,
+      .cta-box,
+      .footer-inner {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .nav-links { justify-content: flex-start; }
+      .cards,
+      .steps,
+      .stat-grid { grid-template-columns: 1fr; }
+      .hero-actions .btn,
+      .cta-box .btn { width: 100%; }
+      .btn { clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+      h1 { font-size: clamp(52px, 16vw, 84px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="noise" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="ProStreet Reborn home">
+        <span class="brand-badge" aria-hidden="true"><span>P</span></span>
+        <span class="brand-wordmark">
+          <strong>PROSTREET</strong>
+          <small>REBORN // BROWSER BUILD</small>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#how">How To Play</a>
+        <a href="#faq">FAQ</a>
+        <!-- Replace ./index.html with your deployed game URL if needed -->
+        <a class="btn btn-primary" href="./index.html">Launch Game</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="tag">Experimental Fan Project</p>
+          <h1>
+            <span class="line">Race Day.</span>
+            <span class="line red">No Install.</span>
+            <span class="line">Just Drive.</span>
+          </h1>
+          <p class="lead">Need for Speed: ProStreet, rebuilt for the browser. A work-in-progress WebAssembly + WebGPU port that brings the legal street racing showdown to a single link.</p>
+          <div class="hero-actions">
+            <!-- Replace ./index.html with your deployed game URL if needed -->
+            <a class="btn btn-primary" href="./index.html">Launch Game</a>
+            <a class="btn btn-ghost" href="https://github.com/HarinduVihan/NFSProStreet_online" target="_blank" rel="noopener noreferrer">Source Code</a>
+          </div>
+          <p class="warning"><strong>Bring your own game files.</strong> You need a legally owned copy of Need for Speed: ProStreet. This project does not include or distribute copyrighted game assets.</p>
+        </div>
+
+        <aside class="hero-panel" aria-label="Build status">
+          <div class="telemetry">
+            <div class="telemetry-head">
+              <span>Event Status</span>
+              <span class="live">Build Live</span>
+            </div>
+            <div class="stat-grid">
+              <div class="stat">
+                <span class="stat-label">Engine</span>
+                <div class="stat-value">WASM</div>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Renderer</span>
+                <div class="stat-value red">WebGPU</div>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Platform</span>
+                <div class="stat-value">Browser</div>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Mode</span>
+                <div class="stat-value">Race Day</div>
+              </div>
+            </div>
+            <div class="meter">
+              <div class="meter-label">
+                <span>Project Progress</span>
+                <span>Experimental</span>
+              </div>
+              <div class="meter-bar" aria-hidden="true"></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="section-title">
+          <h2>Built <span>Different</span></h2>
+          <p>Not a video, not a remake — a technical recompile effort that runs original game logic in modern web technology.</p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="card-num">01</div>
+            <h3>WebGPU Power</h3>
+            <p>Modern graphics API for the browser, aimed at getting ProStreet visuals running where no installer can reach.</p>
+          </article>
+          <article class="card">
+            <div class="card-num">02</div>
+            <h3>WASM Core</h3>
+            <p>The game code is compiled to WebAssembly so the core logic can run fast inside your browser tab.</p>
+          </article>
+          <article class="card">
+            <div class="card-num">03</div>
+            <h3>One Click Entry</h3>
+            <p>No launcher, no patches, no setup maze. Open the link, load your files, and get to the grid.</p>
+          </article>
+          <article class="card">
+            <div class="card-num">04</div>
+            <h3>Fan Built</h3>
+            <p>Open development, experimental progress, and a lot of stubborn debugging. Not affiliated with EA.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <div class="section-title">
+          <h2>Start <span>Line</span></h2>
+          <p>Three steps. You bring the legal game copy, the browser brings the engine room.</p>
+        </div>
+        <div class="steps">
+          <article class="step">
+            <div class="step-no">01</div>
+            <h3>Open The Build</h3>
+            <p>Hit Launch Game in a WebGPU-capable browser. Desktop Chrome or Edge is the safest bet right now.</p>
+          </article>
+          <article class="step">
+            <div class="step-no">02</div>
+            <h3>Load Your Files</h3>
+            <p>When prompted, point the game to your own legally owned Need for Speed: ProStreet files.</p>
+          </article>
+          <article class="step">
+            <div class="step-no">03</div>
+            <h3>Hit The Track</h3>
+            <p>Let it load, expect rough edges, and see how far the browser build has come.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap split">
+        <div class="panel">
+          <h3>Before You Launch</h3>
+          <ul class="list">
+            <li>This is an experimental build. Bugs, missing features, and crashes are possible.</li>
+            <li>Desktop browser with WebGPU support gives the best chance of a good run.</li>
+            <li>You must provide your own legally obtained ProStreet game files.</li>
+            <li>No game assets, binaries, or copyrighted content are hosted by this project.</li>
+            <li>Performance depends heavily on your GPU, browser, and system.</li>
+          </ul>
+        </div>
+
+        <div class="panel faq" id="faq">
+          <h3>FAQ</h3>
+          <details>
+            <summary>Is this official?</summary>
+            <p>No. This is a fan-made experimental project and is not affiliated with or endorsed by Electronic Arts.</p>
+          </details>
+          <details>
+            <summary>Do I need to install anything?</summary>
+            <p>No installer. You need a supported browser and your own legal copy of the game files.</p>
+          </details>
+          <details>
+            <summary>Are game files included?</summary>
+            <p>No. Never. You must use files from your own legally owned copy of Need for Speed: ProStreet.</p>
+          </details>
+          <details>
+            <summary>Why does it look/act unfinished?</summary>
+            <p>Because it is. This is active development — expect progress, rough edges, and frequent changes.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="wrap">
+        <div class="cta-box">
+          <div>
+            <h2>Ready For Race Day?</h2>
+            <p>Open the browser build, bring your own game files, and take the experimental ProStreet port for a spin.</p>
+          </div>
+          <!-- Replace ./index.html with your deployed game URL if needed -->
+          <a class="btn btn-primary" href="./index.html">Launch Game</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <p>Need for Speed and ProStreet are properties of Electronic Arts. This fan project is not affiliated with or endorsed by EA. No game assets are distributed.</p>
+      <div class="footer-links">
+        <a href="https://github.com/HarinduVihan/NFSProStreet_online" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <!-- Replace # with your Discord/community link -->
+        <a href="#" aria-disabled="true">Community</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
