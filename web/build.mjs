@@ -55,7 +55,13 @@ fs.mkdirSync(DIST, { recursive: true });
 // the start page (its script and stylesheet are main.js / main.css), and its files as they are (src/static: the
 // app's manifest and icons, for installing it on a phone's home screen or as a desktop app)
 fs.copyFileSync('index.html', path.join(DIST, 'index.html'));
+if (fs.existsSync('welcome.html')) fs.copyFileSync('welcome.html', path.join(DIST, 'welcome.html'));
 for (const f of fs.readdirSync('src/static')) fs.copyFileSync(path.join('src/static', f), path.join(DIST, f));
+if (fs.existsSync('assets')) {
+  fs.rmSync(path.join(DIST, 'assets'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(DIST, 'assets'), { recursive: true });
+  for (const f of fs.readdirSync('assets')) fs.copyFileSync(path.join('assets', f), path.join(DIST, 'assets', f));
+}
 // the start page's languages (src/app/lang, i18n.ts): /lang/<language>.json, fetched once a player picks one
 fs.rmSync(path.join(DIST, 'lang'), { recursive: true, force: true });
 fs.mkdirSync(path.join(DIST, 'lang'));

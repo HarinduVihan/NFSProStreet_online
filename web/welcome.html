@@ -41,7 +41,7 @@
       background:
         linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.48) 38%, rgba(0,0,0,0.62) 100%),
         linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.15) 35%, rgba(0,0,0,0.72) 100%),
-        url("assets/wp8801711.jpg") center/cover no-repeat;
+        url("assets/background.jpg") center/cover no-repeat;
       transform: scale(1.02);
       z-index: -3;
     }
@@ -177,11 +177,17 @@
       clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
     }
 
-    .btn:hover,
-    .btn:focus-visible {
+    .btn:hover {
       transform: translateY(-2px);
       filter: brightness(1.04);
-      outline: none;
+    }
+
+    .btn:focus-visible,
+    .nav-links a:focus-visible,
+    .footer-links a:focus-visible,
+    .faq summary:focus-visible {
+      outline: 3px solid var(--white);
+      outline-offset: 3px;
     }
 
     .btn-primary {
@@ -707,7 +713,7 @@
   <header class="topbar">
     <div class="wrap nav">
       <a class="brand" href="#top" aria-label="ProStreet Reborn home">
-        <img class="brand-logo" src="assets/OIP.webp" alt="Need for Speed ProStreet logo">
+        <img class="brand-logo" src="assets/logo.jpg" alt="Need for Speed ProStreet logo">
         <span class="brand-wordmark">
           <strong>PROSTREET</strong>
           <small>REBORN // BROWSER BUILD</small>
@@ -717,8 +723,8 @@
         <a href="#features">Features</a>
         <a href="#how">How To Play</a>
         <a href="#faq">FAQ</a>
-        <!-- Replace ./index.html with your deployed game URL if needed -->
-        <a class="btn btn-primary" href="./index.html">Launch Game</a>
+        <!-- TODO: paste ProStreet game URL -->
+        <a class="btn btn-primary" href="TODO_PROSTREET_GAME_URL">Launch Game</a>
       </nav>
     </div>
   </header>
@@ -735,9 +741,9 @@
           </h1>
           <p class="lead">Need for Speed: ProStreet, rebuilt for the browser. A work-in-progress WebAssembly + WebGPU port that brings the legal street racing showdown to a single link.</p>
           <div class="hero-actions">
-            <!-- Replace ./index.html with your deployed game URL if needed -->
-            <a class="btn btn-primary" href="./index.html">Launch Game</a>
-            <a class="btn btn-ghost" href="https://github.com/HarinduVihan/NFSProStreet_online" target="_blank" rel="noopener noreferrer">Source Code</a>
+            <!-- TODO: paste ProStreet game URL -->
+            <a class="btn btn-primary" href="TODO_PROSTREET_GAME_URL">Launch Game</a>
+            <a class="btn btn-ghost" href="https://github.com/uvindusl/NFSProStreet_online" target="_blank" rel="noopener noreferrer">Source Code</a>
           </div>
           <p class="warning"><strong>Bring your own game files.</strong> You need a legally owned copy of Need for Speed: ProStreet. This project does not include or distribute copyrighted game assets.</p>
         </div>
@@ -877,8 +883,8 @@
             <h2>Ready For Race Day?</h2>
             <p>Open the browser build, bring your own game files, and take the experimental ProStreet port for a spin.</p>
           </div>
-          <!-- Replace ./index.html with your deployed game URL if needed -->
-          <a class="btn btn-primary" href="./index.html">Launch Game</a>
+          <!-- TODO: paste ProStreet game URL -->
+          <a class="btn btn-primary" href="TODO_PROSTREET_GAME_URL">Launch Game</a>
         </div>
       </div>
     </section>
@@ -888,9 +894,7 @@
     <div class="wrap footer-inner">
       <p>Need for Speed and ProStreet are properties of Electronic Arts. This fan project is not affiliated with or endorsed by EA. No game assets are distributed.</p>
       <div class="footer-links">
-        <a href="https://github.com/HarinduVihan/NFSProStreet_online" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <!-- Replace # with your Discord/community link -->
-        <a href="#" aria-disabled="true">Community</a>
+        <a href="https://github.com/uvindusl/NFSProStreet_online" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
   </footer>
