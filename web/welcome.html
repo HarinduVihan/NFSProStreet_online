@@ -113,37 +113,11 @@
       text-transform: uppercase;
     }
 
-    .brand-badge {
-      width: 46px;
-      height: 46px;
-      position: relative;
-      flex: 0 0 auto;
-    }
-
-    .brand-badge::before,
-    .brand-badge::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border: 2px solid rgba(255,255,255,0.85);
-      transform: skewX(-14deg);
-    }
-
-    .brand-badge::after {
-      inset: 7px;
-      background: linear-gradient(135deg, var(--red-hot), var(--red));
-      border: 0;
-    }
-
-    .brand-badge span {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      font: 900 20px/1 "Arial Black", Impact, sans-serif;
-      color: #fff;
-      transform: skewX(-14deg);
-      z-index: 1;
+    .brand-logo {
+      height: clamp(44px, 6vw, 62px);
+      width: auto;
+      display: block;
+      filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));
     }
 
     .brand-wordmark {
@@ -733,7 +707,7 @@
   <header class="topbar">
     <div class="wrap nav">
       <a class="brand" href="#top" aria-label="ProStreet Reborn home">
-        <span class="brand-badge" aria-hidden="true"><span>P</span></span>
+        <img class="brand-logo" src="assets/OIP.webp" alt="Need for Speed ProStreet logo">
         <span class="brand-wordmark">
           <strong>PROSTREET</strong>
           <small>REBORN // BROWSER BUILD</small>
